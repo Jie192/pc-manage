@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-material="none">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/png" href="/app-icon.png" />
+    <script>
+      try {
+        var saved = localStorage.getItem('pc-manage-theme');
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta && (saved === 'dark' || saved === 'light')) {
+          meta.setAttribute('content', saved);
+        }
+      } catch (e) {}
+    </script>
+    <title>PC Manage — Windows 轻量电脑管家</title>
+  </head>
+  <body>
+    <!-- Chromium/WebView2 SVG edge-refraction filter (used sparingly on 2-3 small glass pills) -->
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+      <defs>
+        <filter id="lg-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feImage href="/glass-edge-map.png" result="map" preserveAspectRatio="none" />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="map"
+            scale="20"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </defs>
+    </svg>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
