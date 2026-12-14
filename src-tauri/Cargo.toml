@@ -1,8 +1,10 @@
 [package]
 name = "pc-manage"
 version = "0.1.0"
-description = "Windows PC Manager - Disk Space Analyzer, Smart Cleaner & Real-Time Memory Manager"
-authors = ["PC Manage"]
+description = "Lightweight, 100% offline Windows PC Manager - Disk Space Analyzer, Smart Cleaner & Real-Time Performance Monitor"
+authors = ["Jie192"]
+license = "MIT"
+repository = "https://github.com/Jie192/pc-manage"
 edition = "2021"
 
 [lib]

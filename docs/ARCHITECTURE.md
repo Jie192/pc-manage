@@ -43,8 +43,11 @@ pc-manage/
 ├── public/                        # 静态资源
 ├── src/                           # React + TypeScript 前端
 │   ├── components/
+│   │   ├── Audit/
+│   │   │   └── AuditLogPanel.tsx  # 全局操作审计日志面板（中文分类、筛选、搜索与累计释放）
 │   │   ├── Layout/
-│   │   │   ├── AppShell.tsx       # 整窗圆角壳体、悬浮侧栏岛、滑动水滴导航、主题切换
+│   │   │   ├── AppShell.tsx       # 整窗圆角壳体、悬浮侧栏岛、滑动水滴导航、一键换肤、全局后台任务条
+│   │   │   ├── PageLayout.tsx     # 固定顶栏 + 独立滚动内容区统一页面壳体
 │   │   │   └── WindowTitlebar.tsx # 无边框拖拽条、扁平窗口按钮、最大化状态同步
 │   │   ├── providers/
 │   │   │   └── AntdThemeProvider.tsx # StyleProvider(@layer antd) + ConfigProvider + Notification 桥接
@@ -58,15 +61,15 @@ pc-manage/
 │   ├── theme/antdTheme.ts         # 星云靛紫（Indigo Mist）双主题 Ant Design v6 Token 映射
 │   ├── modules/
 │   │   ├── types.ts               # FeatureModule 接口定义
-│   │   ├── registry.ts            # 中央功能注册表（5 项一级域导航：总览/内存/存储/工具箱/设置）
+│   │   ├── registry.ts            # 中央功能注册表（5 项一级域导航：总览/进程与性能/存储/工具箱/设置与安全）
 │   │   ├── dashboard/             # 系统总览驾驶舱（VitalsCockpit 四联实时指标、TopResourcesPanel 资源排行与直达管控、StorageDrivesPanel 分区快览、QuickOpsAndActivityRow 运维与审计）及 useNetworkTelemetryStore
-│   │   ├── storage/               # 存储管理主界面（分区全景 + 4 个子功能入口）与 useStorageStore
+│   │   ├── storage/               # 存储管理三联工作台（磁盘分析 | 垃圾清理 | 重复查重）与 useStorageStore
 │   │   ├── disk/                  # 磁盘分析子页、TreemapView、useDiskStore
-│   │   ├── cleaner/               # 智能清理、深度清理、BLAKE3 查重子页、useCleanerStore
-│   │   ├── memory/                # 内存管理外壳、实时内存监控（虚拟滚动）、MemoryLineChart、useMemoryStore
-│   │   ├── rules/                 # 自动化内存规则与审计日志子页
-│   │   ├── toolbox/               # 实用工具箱（网络与 IP、Hosts 快捷入口、环境变量体检、系统摘要）
-│   │   └── settings/              # 外观设置、保护白名单与权限状态
+│   │   ├── cleaner/               # 常规安全清理、整合式进阶系统回收、BLAKE3 查重、useCleanerStore
+│   │   ├── memory/                # 进程与性能外壳、实时监控（CPU/内存双图 + 虚拟滚动）、MemoryLineChart、useMemoryStore
+│   │   ├── rules/                 # 自动化内存规则（支持新建/编辑/确认删除）
+│   │   ├── toolbox/               # 实用工具箱（顶部平铺 Tab 直达：网络与 IP / Hosts / 环境变量体检 / 系统摘要）
+│   │   └── settings/              # 常规与外观（托盘守护/采样间隔/开机自启指引）、白名单与全局审计日志
 │   ├── services/
 │   │   ├── ipc.ts                 # Tauri invoke/listen 封装与浏览器预览降级
 │   │   └── theme.ts               # 三态主题切换 + 原生窗口/Mica 主题同步
@@ -75,23 +78,25 @@ pc-manage/
 │   ├── types/index.ts             # 前后端共享 DTO（严格对应 Rust camelCase serde）
 │   └── utils/format.ts            # 字节、相对时间、ISO 时间格式化
 └── src-tauri/
-    ├── tauri.conf.json            # 窗口配置（无边框、透明圆角、资源打包）
-    ├── resources/WebView2Loader.dll # gnullvm 工具链随安装包/绿色版分发的运行时 DLL
+    ├── tauri.conf.json            # 窗口配置（无边框、透明圆角、MSVC 零外部 DLL 打包）
+    ├── tauri.gnullvm.conf.json    # 可选的 gnullvm 本地打包覆盖配置
     └── src/
-        ├── lib.rs                 # 应用入口、Win11 Mica 条件初始化、1Hz 后台采样、命令注册
+        ├── lib.rs                 # 应用入口、Win11 Mica、系统托盘驻留、动态采样协程、命令注册
         ├── state.rs               # AppState 集中式共享状态
         ├── error.rs               # AppError 统一错误类型与前端可读错误码
         ├── storage/mod.rs         # SQLite（WAL 模式）+ schema_migrations 版本迁移
         ├── commands/              # 仅做参数校验、线程调度与审计写入的薄命令层
         └── core/
+            ├── autostart.rs       # 纯只读 Startup 文件夹状态检测与一键打开（零注册表写入）
+            ├── dialog.rs          # Win32 原生 IFileOpenDialog 文件夹选择器
             ├── disk/              # volume.rs / tree_store.rs / attribution.rs / scanner.rs
             ├── cleaner/           # safety.rs / rules.rs / executor.rs / deep_clean.rs
             ├── dedup/mod.rs       # 三阶段 BLAKE3 查重引擎
             ├── memory/mod.rs      # Win32 物理内存、CPU 总/进程差分使用率与多进程应用聚合 + 5 分钟趋势追踪
-            ├── network_monitor/mod.rs # Win32 GetIfTable2 实时网卡上下行速率差分 + 系统代理状态采样
+            ├── network_monitor/mod.rs # Win32 GetIfTable2 实时网卡上下行速率差分 + 系统代理只读采样
             ├── process/mod.rs     # 工作集修剪、结束进程树、优先级、EcoQoS、自身工作集回收
             ├── rules/mod.rs       # 持续超标 + 冷却保护规则评估器
-            ├── toolbox/           # network.rs / hosts.rs / env_vars.rs / sysinfo.rs
+            ├── toolbox/           # network.rs / hosts.rs / env_vars.rs / sysinfo.rs（DXGI+GDI 显卡识别）
             └── elevation/mod.rs   # 管理员权限检测、UAC 重启、资源管理器定位
 ```
 
@@ -99,15 +104,17 @@ pc-manage/
 
 ## 三、Tauri IPC 契约清单
 
-### 3.1 Invoke 命令（共 40 个）
+### 3.1 Invoke 命令（共 42 个，100% 纯本地离线）
 
 | 领域 | 命令名 | 职责说明 |
 |---|---|---|
-| 核心与配置 | `get_runtime_info` | 返回管理员状态、版本号、自身 PID、窗口材质 (`mica` / `none`) |
+| 核心与配置 | `get_runtime_info` | 返回管理员状态、版本号、自身 PID、窗口材质、数据与程序路径、自启只读状态 |
 | | `sync_window_material_theme` | Win11 Mica 模式下同步深浅色 |
-| | `request_admin_relaunch` | 触发 Windows UAC 以管理员身份重启 |
-| | `reveal_in_explorer` | 在资源管理器中打开并选中指定文件/目录 |
-| | `get_settings` / `save_settings` | 读写主题偏好与采样间隔 |
+| | `request_admin_relaunch` | 触发 Windows UAC 以管理员身份重启（前端自动恢复原页面） |
+| | `reveal_in_explorer` / `open_data_dir` | 在资源管理器定位文件/目录或打开本地 SQLite 数据目录 |
+| | `pick_folder` | 呼出 Windows 原生文件夹选择器（`IFileOpenDialog`） |
+| | `get_autostart_enabled` / `open_startup_folder` | 只读检测 Startup 快捷方式并打开启动文件夹（零注册表写入） |
+| | `get_settings` / `save_settings` | 读写主题偏好、动态采样间隔与关闭到托盘偏好 |
 | | `list_whitelist` / `add_whitelist` / `remove_whitelist` | 路径与进程保护白名单增删查 |
 | | `list_audit_logs` | 查询清理与内存管控历史审计日志 |
 | 磁盘空间分析 | `get_drives` | 枚举 Windows 固定/移动分区及剩余空间 |
@@ -129,14 +136,12 @@ pc-manage/
 | | `change_process_priority` | 调整进程优先级类 |
 | | `toggle_process_eco_mode` | 切换 Windows 能效模式（EcoQoS + 优先级联动） |
 | | `list_memory_rules` / `save_memory_rule` / `delete_memory_rule` | 自动化内存规则 CRUD |
-| 实用工具箱 | `get_network_overview` | 枚举本机网卡 IPv4/IPv6、网关、DNS、MAC 及系统代理状态 |
-| | `get_network_telemetry` / `get_network_telemetry_history` | 获取本机网卡 1Hz 实时下载/上传速率、主网卡链路与系统代理状态及最近 60s 历史（纯本地 Win32） |
-| | `disable_system_proxy` | 一键关闭 Windows 系统代理（`ProxyEnable=0`、清除 `AutoConfigURL`、广播 `WM_SETTINGCHANGE`）并写入审计日志 |
-| | `fetch_public_ip` | 按需经 Windows WinHTTP 查询公网 IP 与归属地（绝不自动联网） |
+| 实用工具箱 | `get_network_overview` | 枚举本机网卡 IPv4/IPv6、网关、DNS、MAC 及系统代理只读状态 |
+| | `get_network_telemetry` / `get_network_telemetry_history` | 获取本机网卡实时下载/上传速率、主网卡链路与系统代理状态及最近 60s 历史（纯本地 Win32） |
 | | `flush_dns_cache` | 无黑框刷新 Windows DNS 解析缓存并写入审计日志 |
 | | `get_hosts_quick_info` / `open_hosts_file` | 读取 hosts 路径与有效映射数，支持免重启主程序的记事本 UAC 提权编辑 |
 | | `get_env_inspect_summary` / `open_system_env_dialog` | 分离读取 HKCU/HKLM 环境变量、PATH 失效/重复体检与直达原生设置弹窗 |
-| | `get_system_summary` / `open_windows_settings` | 原生采集系统版本/Build、硬件与开机时长，及白名单系统设置直达 |
+| | `get_system_summary` / `open_windows_settings` | 原生采集系统版本/Build、DXGI/GDI 独显/集显、硬件与开机时长，及白名单系统设置直达 |
 
 ### 3.2 后端主动推送事件（共 9 个）
 
@@ -182,9 +187,9 @@ pc-manage/
 4. **Canvas 2D 与 CSS `light-dark()` 兼容**
    - `getComputedStyle()` 返回原始 `"light-dark(...)"` 字符串，直接传入 `CanvasGradient.addColorStop()` 会抛 `SyntaxError` 导致白屏。
    - 规范：Canvas 绘图使用按 `resolvedTheme` 映射的明确色值表，并在 `canvas.width/height` 真正变化时才重设尺寸以防每秒重建 GPU 纹理。
-5. **LLVM-MinGW (`gnullvm`) 工具链打包注意事项**
+5. **MSVC 与 LLVM-MinGW (`gnullvm`) 工具链打包注意事项**
    - `src-tauri/Cargo.toml` 必须保持 `crate-type = ["rlib"]`（`cdylib` 会触发 PE 65535 符号导出上限报错）。
-   - `gnullvm` 动态链接 `WebView2Loader.dll`，已预置于 `src-tauri/resources/WebView2Loader.dll` 并通过 `tauri.conf.json` 的 `bundle.resources` 随 NSIS 安装包一同安装/卸载。
+   - 标准 MSVC（含 GitHub Actions `windows-latest`）自动静态链接 WebView2Loader，无需额外 DLL；若本机使用 `gnullvm` 构建安装包，可将 `WebView2Loader.dll` 放至本地 `src-tauri/resources/`（已被 `.gitignore` 忽略）并运行 `npm run tauri:build:gnullvm`。
 
 ---
 

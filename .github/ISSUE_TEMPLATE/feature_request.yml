@@ -1,0 +1,26 @@
+name: 功能建议 / Feature Request
+description: 提出新功能想法或交互体验改进建议
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么痛点？
+      placeholder: 描述你在日常使用 Windows 时遇到的具体场景或不便
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的功能或交互方案
+      placeholder: 描述你期望的页面位置、交互方式或展示内容
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: 安全与轻量原则确认
+      options:
+        - label: 该建议符合 PC Manage 纯离线、零隐蔽后台、不私自写系统注册表的设计原则

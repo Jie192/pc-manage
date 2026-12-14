@@ -322,7 +322,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
           value={customPath}
           onChange={(e) => setCustomPath(e.target.value)}
           onPressEnter={() => !scanning && handleStartScan(customPath.trim() || selectedDrive)}
-          placeholder={`留空默认扫描选中分区 (${selectedDrive || 'C:\\'})，或输入任意目录路径如 C:\\Users\\dell`}
+          placeholder={`留空默认扫描选中分区 (${selectedDrive || 'C:\\'})，或输入任意目录路径如 C:\\Users\\YourName`}
           className="flex-1 min-w-[220px] font-mono"
         />
         <Button

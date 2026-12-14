@@ -1,0 +1,45 @@
+name: Bug 反馈 / Bug Report
+description: 反馈程序崩溃、界面错位、数据不准确或功能异常
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到的异常现象
+      placeholder: 例如：在磁盘分析页扫描 D 盘后，点击某个子目录时……
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开页面「...」
+        2. 点击「...」
+        3. 观察到现象「...」
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本与权限模式
+      placeholder: 例如：Windows 11 24H2 (26100) / 标准用户权限
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: PC Manage 版本
+      placeholder: 例如：v0.1.0（绿色版 / NSIS 安装版）
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或日志（可选）
+      description: 如涉及界面布局或报错提示，请直接粘贴截图

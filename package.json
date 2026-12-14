@@ -2,14 +2,25 @@
   "name": "pc-manage",
   "private": true,
   "version": "0.1.0",
-  "description": "Windows PC Manager - Disk Space Analyzer, Smart Cleaner & Real-Time Memory Manager",
+  "description": "Lightweight, 100% offline Windows PC Manager — Disk Treemap Analyzer, Smart Cleaner, Real-Time CPU/Memory/Network Monitor & Toolbox",
+  "license": "MIT",
+  "author": "Jie192",
+  "homepage": "https://github.com/Jie192/pc-manage",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jie192/pc-manage.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Jie192/pc-manage/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:build:gnullvm": "tauri build --bundles nsis --config src-tauri/tauri.gnullvm.conf.json"
   },
   "dependencies": {
     "@ant-design/cssinjs": "^2.2.0",

@@ -2,6 +2,9 @@ node_modules/
 dist/
 release-portable/
 src-tauri/target/
+src-tauri/resources/*.dll
+.agents/
+skills-lock.json
 *.log
 .DS_Store
 Thumbs.db
