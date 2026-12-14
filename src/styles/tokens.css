@@ -1,4 +1,7 @@
-@import "tailwindcss";
+@layer theme, base, antd, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 /* ============================================================================
  * PC Manage Design System — Apple Liquid Glass × 星云靛紫 (Indigo Mist)
@@ -18,6 +21,16 @@
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
   }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root {
 
   /* ---- Layout Geometry ---- */
   --sidebar-w: 232px;
@@ -359,46 +372,6 @@ html[data-material="mica"] .pc-ambient-canvas {
   background-clip: padding-box;
 }
 
-/* ---- Apple HIG Button Roles (max 1 brand CTA per view) ---- */
-.pc-btn-primary {
-  background: var(--pc-brand);
-  color: var(--pc-brand-fg);
-  font-weight: 600;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 2px 10px light-dark(rgba(79, 70, 229, 0.28), rgba(91, 84, 240, 0.38));
-  transition: background-color 0.15s ease, transform 0.14s var(--pc-ease), box-shadow 0.15s ease, opacity 0.15s ease;
-}
-.pc-btn-primary:hover:not(:disabled) {
-  background: var(--pc-brand-hover);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 4px 14px light-dark(rgba(79, 70, 229, 0.36), rgba(91, 84, 240, 0.46));
-}
-@media (prefers-reduced-motion: no-preference) {
-  .pc-btn-primary:active:not(:disabled) {
-    transform: scale(0.96);
-    opacity: 0.94;
-  }
-}
-.pc-btn-primary:disabled { opacity: 0.42; }
-
-.pc-btn-ghost {
-  background: light-dark(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.068));
-  border: 1px solid light-dark(rgba(60, 60, 67, 0.14), rgba(255, 255, 255, 0.11));
-  color: var(--pc-text);
-  font-weight: 500;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.14s var(--pc-ease);
-}
-.pc-btn-ghost:hover:not(:disabled) {
-  background: light-dark(rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.11));
-  border-color: var(--pc-border-strong);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .pc-btn-ghost:active:not(:disabled) { transform: scale(0.97); }
-}
-.pc-btn-ghost:disabled { opacity: 0.4; }
-
 /* ---- P2 & P3: Sidebar Monochrome Icons + Sliding Liquid Glass Droplet ---- */
 .pc-nav-droplet {
   position: absolute;
@@ -475,75 +448,6 @@ html[data-material="mica"] .pc-ambient-canvas {
   box-shadow: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.22));
 }
 
-/* ---- Liquid Glass Segmented Control ---- */
-.pc-segmented-track {
-  background: var(--pc-segment-track);
-  padding: 2.5px;
-  border-radius: 11px;
-  box-shadow: inset 0 0.5px 1px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.25));
-}
-
-.pc-seg-btn {
-  color: var(--pc-text-secondary);
-  border: 0;
-  font-weight: 500;
-  transition: background-color 0.2s var(--pc-ease), color 0.15s ease, box-shadow 0.2s var(--pc-ease);
-}
-.pc-seg-btn:hover:not([data-selected="true"]) {
-  color: var(--pc-text);
-}
-.pc-seg-btn[data-selected="true"] {
-  background: var(--pc-segment-selected);
-  color: var(--pc-text);
-  font-weight: 600;
-  box-shadow:
-    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.22)),
-    0 1px 3px rgba(0, 0, 0, 0.14),
-    0 2px 6px rgba(0, 0, 0, 0.06);
-}
-
-/* ---- Apple Liquid-Thumb Switch Toggle ---- */
-.pc-switch {
-  position: relative;
-  width: 38px;
-  height: 22px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--pc-switch-off);
-  transition: background-color 0.22s var(--pc-ease);
-  flex-shrink: 0;
-}
-.pc-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.9),
-    0 2px 5px rgba(0, 0, 0, 0.24);
-  transition: transform 0.22s var(--pc-ease), width 0.15s ease;
-}
-.pc-switch:active::after {
-  width: 21px;
-}
-.pc-switch[aria-checked="true"] {
-  background: var(--pc-switch-on);
-}
-.pc-switch[aria-checked="true"]::after {
-  transform: translateX(16px);
-}
-.pc-switch[aria-checked="true"]:active::after {
-  transform: translateX(13px);
-}
-
-/* ---- Striped Table Rows ---- */
-.pc-table-striped > tr:nth-child(even) {
-  background: var(--pc-row-stripe);
-}
 .pc-row-hover:hover {
   background: var(--pc-bg-hover) !important;
 }
@@ -555,39 +459,7 @@ html[data-material="mica"] .pc-ambient-canvas {
 .pc-badge-danger { color: var(--pc-danger); background: var(--pc-danger-bg); border: 1px solid var(--pc-danger-border); }
 .pc-badge-info { color: var(--pc-info); background: var(--pc-info-bg); border: 1px solid var(--pc-info-border); }
 
-input[type="checkbox"] { accent-color: var(--pc-brand); }
-
-/* ---- Liquid Glass Modal Dialog ---- */
-dialog.pc-dialog {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  background: light-dark(rgba(255, 255, 255, 0.78), rgba(26, 30, 42, 0.78));
-  -webkit-backdrop-filter: blur(32px) saturate(1.75) brightness(1.05);
-  backdrop-filter: blur(32px) saturate(1.75) brightness(1.05);
-  color: var(--pc-text);
-  border: 1px solid light-dark(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.16));
-  border-radius: 1.25rem;
-  padding: 0;
-  max-width: 28rem;
-  width: calc(100% - 2rem);
-  height: fit-content;
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
-  box-shadow:
-    inset 0 1px 1px light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25)),
-    inset 0 -10px 18px -10px light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.06)),
-    0 24px 64px rgba(0, 0, 0, 0.38);
-}
-dialog.pc-dialog:modal { overscroll-behavior: contain; }
-dialog.pc-dialog::backdrop {
-  background: light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.48));
-  backdrop-filter: blur(6px);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-/* ---- Liquid Glass Tooltip ---- */
+/* ---- Liquid Glass Treemap Floating Tooltip ---- */
 .pc-tooltip-box {
   background: light-dark(rgba(29, 29, 31, 0.86), rgba(36, 40, 54, 0.86));
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
@@ -599,23 +471,247 @@ dialog.pc-dialog::backdrop {
     0 10px 26px rgba(0, 0, 0, 0.34);
 }
 
-.pc-tooltip-arrow {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  background: light-dark(rgba(29, 29, 31, 0.86), rgba(36, 40, 54, 0.86));
-  border-right: 1px solid rgba(255, 255, 255, 0.15);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+/* ---- Ant Design v6 Liquid Glass Overlay Adapters ---- */
+.pc-antd-glass-modal {
+  background: light-dark(rgba(255, 255, 255, 0.82), rgba(26, 30, 42, 0.82)) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(1.75) brightness(1.05);
+  backdrop-filter: blur(32px) saturate(1.75) brightness(1.05);
+  border: 1px solid light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+  box-shadow:
+    inset 0 1px 1px light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25)),
+    inset 0 -10px 18px -10px light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.06)),
+    0 24px 64px rgba(0, 0, 0, 0.38) !important;
+}
+
+.pc-antd-glass-mask {
+  background: light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.48)) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.pc-antd-glass-tooltip {
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 10px 26px rgba(0, 0, 0, 0.34);
+  font-size: 12px;
+  line-height: 1.55;
+  max-width: 248px;
+}
+
+.pc-antd-glass-notice {
+  background: light-dark(rgba(255, 255, 255, 0.72), rgba(28, 32, 46, 0.72)) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  border: 1px solid var(--pc-border-strong);
+  border-radius: 16px !important;
+  box-shadow:
+    inset 0 1px 1px light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.24)),
+    0 10px 30px light-dark(rgba(31, 41, 68, 0.14), rgba(0, 0, 0, 0.46)) !important;
+}
+
+.pc-antd-notice-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  font-weight: 400 !important;
+  color: var(--pc-text) !important;
+  margin-bottom: 0 !important;
+  padding-inline-end: 24px !important;
+}
+
+.pc-antd-glass-notice .ant-notification-notice-close {
+  top: 12px !important;
+  inset-inline-end: 12px !important;
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 12px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pc-antd-notice-title::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pc-notice-dot, var(--pc-brand));
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+/* Flex viewport-fitted Antd Table (e.g. 1Hz Memory Monitor) */
+.pc-antd-flex-table,
+.pc-antd-flex-table .ant-spin-nested-loading,
+.pc-antd-flex-table .ant-spin-container,
+.pc-antd-flex-table .ant-table,
+.pc-antd-flex-table .ant-table-container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pc-antd-flex-table .ant-table-header {
+  flex-shrink: 0;
+}
+
+.pc-antd-flex-table .ant-table-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto !important;
+}
+
+.pc-antd-table-striped .ant-table-tbody > tr.ant-table-row:nth-child(even) > td,
+.pc-antd-table-striped .ant-table-tbody-virtual-holder-inner > .ant-table-row:nth-child(even) {
+  background: var(--pc-row-stripe);
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row {
+  align-items: stretch;
+  cursor: pointer;
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row > .ant-table-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row > .ant-table-cell .ant-table-row-indent {
+  float: none;
+  flex-shrink: 0;
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row > .ant-table-cell .ant-table-row-expand-icon {
+  float: none;
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row.pc-mem-child-row {
+  background: var(--pc-bg-elevated);
+  cursor: default;
+}
+
+.pc-antd-flex-table .ant-table-tbody-virtual-holder-inner > .ant-table-row.pc-mem-child-row:hover {
+  background: var(--pc-bg-hover);
+}
+
+.pc-antd-card-surface {
+  border-radius: 16px;
+}
+
+.pc-antd-card-surface .ant-card-head {
+  border-bottom: 0;
+  padding: 20px 20px 0 20px;
+  min-height: auto;
+}
+
+.pc-antd-card-surface .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pc-antd-card-surface .ant-card-head-title {
+  padding: 0;
+}
+
+.pc-antd-card-surface .ant-card-extra {
+  padding: 0;
+  margin-inline-start: auto;
+}
+
+.pc-antd-card-surface .ant-card-body {
+  padding: 16px 20px 20px 20px;
+}
+
+/* ---- Dashboard Cockpit (Container-Query Bento + Subgrid Vitals) ---- */
+.pc-scroll-pane {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.pc-dashboard-scope {
+  container: dashboard / inline-size;
+}
+
+.pc-insight-strip {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 8px;
+}
+
+.pc-vitals-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 12px;
+}
+
+@container dashboard (inline-size >= 480px) {
+  .pc-vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container dashboard (inline-size >= 780px) {
+  .pc-vitals-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.pc-vital-card {
+  grid-row: span 4;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+  min-inline-size: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pc-vital-card:hover {
+  border-color: var(--pc-border-strong);
+}
+
+.pc-bento-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+@container dashboard (inline-size >= 760px) {
+  .pc-bento-main {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}
+
+.pc-bento-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+@container dashboard (inline-size >= 720px) {
+  .pc-bento-lower {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 } /* end @layer components */
 
 /* ---- P4: Accessibility & Reduced Transparency / Contrast / Motion Fallbacks ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .pc-toast-item { animation: pcToastIn 0.24s var(--pc-ease); }
-  @keyframes pcToastIn {
-    from { opacity: 0; transform: translateY(8px) scale(0.97); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
   .pc-tooltip-box { animation: pcTooltipFade 0.12s ease-out; }
   @keyframes pcTooltipFade { from { opacity: 0; } to { opacity: 1; } }
 }
@@ -640,12 +736,18 @@ dialog.pc-dialog::backdrop {
   .pc-glass--regular,
   .pc-glass--clear,
   .pc-glass--lens,
-  dialog.pc-dialog,
-  .pc-tooltip-box {
-    background: var(--pc-bg-card-solid);
+  .pc-tooltip-box,
+  .pc-antd-glass-modal,
+  .pc-antd-glass-notice,
+  .pc-antd-glass-tooltip {
+    background: var(--pc-bg-card-solid) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     border: 1px solid var(--pc-border-strong);
+  }
+  .pc-antd-glass-mask {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
   .pc-glass::before {
     display: none;
@@ -664,9 +766,6 @@ dialog.pc-dialog::backdrop {
   }
   .pc-tooltip-box {
     background: #1D1D1F;
-  }
-  dialog.pc-dialog::backdrop {
-    backdrop-filter: none;
   }
 }
 

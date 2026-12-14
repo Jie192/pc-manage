@@ -1,37 +1,38 @@
 import { useEffect, useState } from 'react';
+import { Button, Empty, Spin, Tag } from 'antd';
 import {
-  Cable,
-  Check,
-  Copy,
-  ExternalLink,
-  Globe,
-  Network,
-  RefreshCw,
-  RotateCw,
-  Wifi,
-} from 'lucide-react';
+  ApiOutlined,
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  CheckOutlined,
+  CopyOutlined,
+  ExportOutlined,
+  GlobalOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+  WifiOutlined,
+} from '@ant-design/icons';
 import { AppleSwitch, SectionCard } from '@/components/ui/Primitives';
 import { HoverTooltip, TermHelp } from '@/components/ui/InfoTooltip';
 import { GLOSSARY } from '@/constants/glossary';
 import { useToolboxStore } from '@/modules/toolbox/useToolboxStore';
+import { useNetworkTelemetryStore } from '@/modules/dashboard/useNetworkTelemetryStore';
 import { useAppStore } from '@/stores/useAppStore';
 import { formatIpcError, ipcInvoke } from '@/services/ipc';
-import { copyTextToClipboard } from '@/utils/format';
+import { copyTextToClipboard, formatSpeed } from '@/utils/format';
 import type { NetworkAdapterInfo } from '@/types';
 
 export function NetworkPanel() {
   const {
     network,
     loadingNetwork,
-    publicIp,
-    loadingPublicIp,
     flushingDns,
     loadNetwork,
-    queryPublicIp,
     flushDns,
   } = useToolboxStore();
 
   const pushToast = useAppStore((s) => s.pushToast);
+  const netTelemetry = useNetworkTelemetryStore((s) => s.snapshot);
 
   const [showAllAdapters, setShowAllAdapters] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -73,13 +74,13 @@ export function NetworkPanel() {
       : adapters.filter((a) => a.isUp || a.ipv4Addresses.length > 0);
   const hiddenCount = Math.max(0, adapters.length - visibleAdapters.length);
 
-  const proxy = network?.proxy;
+  const proxy = netTelemetry?.proxy ?? network?.proxy;
   const proxyActive = Boolean(proxy?.enabled || proxy?.autoConfigUrl);
 
   const renderAdapterIcon = (adapter: NetworkAdapterInfo) => {
-    if (adapter.adapterType === 'wifi') return <Wifi className="w-4 h-4 shrink-0" />;
-    if (adapter.adapterType === 'ethernet') return <Cable className="w-4 h-4 shrink-0" />;
-    return <Network className="w-4 h-4 shrink-0" />;
+    if (adapter.adapterType === 'wifi') return <WifiOutlined />;
+    if (adapter.adapterType === 'ethernet') return <ApiOutlined />;
+    return <GlobalOutlined />;
   };
 
   const adapterTypeLabel = (t: string) => {
@@ -98,13 +99,25 @@ export function NetworkPanel() {
         <div className="rounded-2xl pc-card p-5 space-y-2.5">
           <div className="flex items-center justify-between text-[13px] pc-text-sec">
             <span>主局域网 IP (IPv4)</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                network?.primaryIpv4 ? 'pc-badge-safe' : 'pc-badge-caution'
-              }`}
+            <Tag
+              variant="outlined"
+              className="m-0 rounded-full text-xs font-medium px-2 leading-[18px]"
+              style={
+                network?.primaryIpv4
+                  ? {
+                      color: 'var(--pc-safe)',
+                      backgroundColor: 'var(--pc-safe-bg)',
+                      borderColor: 'var(--pc-safe-border)',
+                    }
+                  : {
+                      color: 'var(--pc-caution)',
+                      backgroundColor: 'var(--pc-caution-bg)',
+                      borderColor: 'var(--pc-caution-border)',
+                    }
+              }
             >
               {network?.primaryIpv4 ? '已连接' : '未获取'}
-            </span>
+            </Tag>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[22px] font-bold tracking-tight font-mono tabular truncate">
@@ -112,91 +125,79 @@ export function NetworkPanel() {
             </span>
             {network?.primaryIpv4 && (
               <HoverTooltip content="复制局域网 IPv4" placement="top">
-                <button
-                  type="button"
+                <Button
+                  size="small"
                   aria-label="复制局域网 IPv4"
+                  icon={
+                    copiedKey === 'primary-ip' ? (
+                      <CheckOutlined style={{ color: 'var(--pc-safe)' }} />
+                    ) : (
+                      <CopyOutlined />
+                    )
+                  }
                   onClick={() => handleCopy(network.primaryIpv4!, '局域网 IP', 'primary-ip')}
-                  className="pc-btn-ghost p-1.5 rounded-lg shrink-0"
-                >
-                  {copiedKey === 'primary-ip' ? (
-                    <Check className="w-4 h-4" style={{ color: 'var(--pc-safe)' }} />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
+                />
               </HoverTooltip>
             )}
           </div>
-          <div className="text-xs pc-text-muted truncate">
-            {network?.primaryAdapterName
-              ? `主网卡：${network.primaryAdapterName}`
-              : '自动识别带默认网关的活动网卡'}
+          <div className="flex items-center justify-between gap-2 text-xs pc-text-muted tabular">
+            <span className="truncate">
+              {network?.primaryAdapterName
+                ? `主网卡：${network.primaryAdapterName}`
+                : '自动识别带默认网关的活动网卡'}
+            </span>
+            {netTelemetry && (
+              <span className="inline-flex items-center gap-2 font-mono shrink-0">
+                <span style={{ color: 'var(--pc-brand-text)' }}>
+                  <ArrowDownOutlined className="text-[10px] mr-0.5" />
+                  {formatSpeed(netTelemetry.rxBytesPerSec)}
+                </span>
+                <span style={{ color: 'var(--pc-chart-2)' }}>
+                  <ArrowUpOutlined className="text-[10px] mr-0.5" />
+                  {formatSpeed(netTelemetry.txBytesPerSec)}
+                </span>
+              </span>
+            )}
           </div>
         </div>
 
-        {/* On-demand Public IP */}
+        {/* Local Real-Time Speed (100% Offline Win32 GetIfTable2) */}
         <div className="rounded-2xl pc-card p-5 space-y-2.5">
           <div className="flex items-center justify-between text-[13px] pc-text-sec">
-            <span>公网出口 IP</span>
-            <span className="px-2 py-0.5 rounded-full text-xs font-medium pc-badge-info">
-              按需查询
+            <span>实时网卡吞吐</span>
+            <Tag
+              variant="outlined"
+              className="m-0 rounded-full text-xs font-medium px-2 leading-[18px]"
+              style={{
+                color: 'var(--pc-info)',
+                backgroundColor: 'var(--pc-info-bg)',
+                borderColor: 'var(--pc-info-border)',
+              }}
+            >
+              纯离线监测
+            </Tag>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <span
+              className="text-[20px] font-bold tracking-tight font-mono tabular truncate"
+              style={{ color: 'var(--pc-brand-text)' }}
+            >
+              <ArrowDownOutlined className="text-xs mr-1" />
+              {netTelemetry ? formatSpeed(netTelemetry.rxBytesPerSec) : '—'}
+            </span>
+            <span
+              className="text-[14px] font-semibold font-mono tabular shrink-0"
+              style={{ color: 'var(--pc-chart-2)' }}
+            >
+              <ArrowUpOutlined className="text-xs mr-0.5" />
+              {netTelemetry ? formatSpeed(netTelemetry.txBytesPerSec) : '—'}
             </span>
           </div>
-          {publicIp ? (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[22px] font-bold tracking-tight font-mono tabular truncate">
-                  {publicIp.ip}
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <HoverTooltip content="复制公网 IP" placement="top">
-                    <button
-                      type="button"
-                      aria-label="复制公网 IP"
-                      onClick={() => handleCopy(publicIp.ip, '公网 IP', 'public-ip')}
-                      className="pc-btn-ghost p-1.5 rounded-lg"
-                    >
-                      {copiedKey === 'public-ip' ? (
-                        <Check className="w-4 h-4" style={{ color: 'var(--pc-safe)' }} />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </button>
-                  </HoverTooltip>
-                  <HoverTooltip content="重新查询公网 IP" placement="top">
-                    <button
-                      type="button"
-                      aria-label="重新查询公网 IP"
-                      disabled={loadingPublicIp}
-                      onClick={queryPublicIp}
-                      className="pc-btn-ghost p-1.5 rounded-lg"
-                    >
-                      <RefreshCw className={`w-4 h-4 ${loadingPublicIp ? 'animate-spin' : ''}`} />
-                    </button>
-                  </HoverTooltip>
-                </div>
-              </div>
-              <div className="text-xs pc-text-muted truncate">
-                {[publicIp.location, publicIp.isp].filter(Boolean).join(' · ') ||
-                  `来源：${publicIp.source}`}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="pt-0.5">
-                <button
-                  type="button"
-                  disabled={loadingPublicIp}
-                  onClick={queryPublicIp}
-                  className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-primary inline-flex items-center gap-1.5"
-                >
-                  <Globe className={`w-4 h-4 ${loadingPublicIp ? 'animate-spin' : ''}`} />
-                  {loadingPublicIp ? '查询中...' : '点击查询公网 IP'}
-                </button>
-              </div>
-              <div className="text-xs pc-text-muted">隐私保护：默认不主动联网请求</div>
-            </>
-          )}
+          <div className="text-xs pc-text-muted truncate tabular">
+            {netTelemetry?.linkSpeedMbps
+              ? `物理链路速率：${netTelemetry.linkSpeedMbps.toLocaleString()} Mbps · 零外部联网`
+              : '纯本地网卡计数器，零外部联网请求'}
+          </div>
         </div>
 
         {/* System Proxy Status */}
@@ -206,13 +207,25 @@ export function NetworkPanel() {
               系统代理状态
               <TermHelp content={GLOSSARY.systemProxy} />
             </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                proxyActive ? 'pc-badge-caution' : 'pc-badge-safe'
-              }`}
+            <Tag
+              variant="outlined"
+              className="m-0 rounded-full text-xs font-medium px-2 leading-[18px]"
+              style={
+                proxyActive
+                  ? {
+                      color: 'var(--pc-caution)',
+                      backgroundColor: 'var(--pc-caution-bg)',
+                      borderColor: 'var(--pc-caution-border)',
+                    }
+                  : {
+                      color: 'var(--pc-safe)',
+                      backgroundColor: 'var(--pc-safe-bg)',
+                      borderColor: 'var(--pc-safe-border)',
+                    }
+              }
             >
               {proxyActive ? '已开启' : '直连'}
-            </span>
+            </Tag>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[15px] font-semibold font-mono truncate">
@@ -224,33 +237,35 @@ export function NetworkPanel() {
             </span>
             {proxy?.enabled && proxy.server && (
               <HoverTooltip content="复制代理地址" placement="top">
-                <button
-                  type="button"
+                <Button
+                  size="small"
                   aria-label="复制代理地址"
+                  icon={
+                    copiedKey === 'proxy-srv' ? (
+                      <CheckOutlined style={{ color: 'var(--pc-safe)' }} />
+                    ) : (
+                      <CopyOutlined />
+                    )
+                  }
                   onClick={() => handleCopy(proxy.server, '代理地址', 'proxy-srv')}
-                  className="pc-btn-ghost p-1.5 rounded-lg shrink-0"
-                >
-                  {copiedKey === 'proxy-srv' ? (
-                    <Check className="w-4 h-4" style={{ color: 'var(--pc-safe)' }} />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
+                />
               </HoverTooltip>
             )}
           </div>
           <div className="flex items-center justify-between gap-2 text-xs pc-text-muted">
             <span className="truncate">
-              {proxy?.autoConfigUrl ? proxy.autoConfigUrl : '读取 Windows Internet Settings'}
+              {proxy?.autoConfigUrl ? proxy.autoConfigUrl : '只读监测（如需调整请用系统设置）'}
             </span>
-            <button
-              type="button"
+            <Button
+              type="link"
+              size="small"
+              icon={<ExportOutlined />}
+              iconPlacement="end"
               onClick={() => handleOpenSettings('ms-settings:network-proxy')}
-              className="pc-link hover:underline shrink-0 inline-flex items-center gap-0.5 font-medium"
+              className="px-0 h-auto shrink-0 font-medium text-xs"
             >
-              设置
-              <ExternalLink className="w-3 h-3" />
-            </button>
+              前往代理设置
+            </Button>
           </div>
         </div>
       </div>
@@ -272,32 +287,38 @@ export function NetworkPanel() {
               />
             </label>
             <HoverTooltip content={GLOSSARY.dnsFlush} placement="bottom">
-              <button
-                type="button"
-                disabled={flushingDns}
+              <Button
+                size="small"
+                loading={flushingDns}
+                icon={<SyncOutlined />}
                 onClick={flushDns}
-                className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
               >
-                <RotateCw className={`w-3.5 h-3.5 ${flushingDns ? 'animate-spin' : ''}`} />
                 {flushingDns ? '刷新中...' : '刷新 DNS'}
-              </button>
+              </Button>
             </HoverTooltip>
-            <button
-              type="button"
-              disabled={loadingNetwork}
+            <Button
+              size="small"
+              loading={loadingNetwork}
+              icon={<ReloadOutlined />}
               onClick={() => loadNetwork()}
-              className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingNetwork ? 'animate-spin' : ''}`} />
               刷新
-            </button>
+            </Button>
           </div>
         }
       >
         {visibleAdapters.length === 0 ? (
-          <div className="py-8 text-center text-[13px] pc-text-muted">
-            {loadingNetwork ? '正在采集本机网络适配器信息...' : '未检测到符合条件的网络适配器'}
-          </div>
+          loadingNetwork ? (
+            <div className="py-8 flex flex-col items-center gap-2 text-[13px] pc-text-muted">
+              <Spin />
+              <span>正在采集本机网络适配器信息...</span>
+            </div>
+          ) : (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="未检测到符合条件的网络适配器"
+            />
+          )
         ) : (
           <div className="space-y-3">
             {visibleAdapters.map((adapter, idx) => {
@@ -315,7 +336,7 @@ export function NetworkPanel() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0"
+                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-[15px]"
                         style={{
                           background: adapter.isUp
                             ? 'var(--pc-brand-soft-bg)'
@@ -328,16 +349,36 @@ export function NetworkPanel() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-[14px] truncate">{adapter.name}</span>
-                          <span className="px-2 py-0.5 rounded-full text-xs pc-badge-brand">
+                          <Tag
+                            variant="outlined"
+                            className="m-0 rounded-full text-xs px-2 leading-[18px]"
+                            style={{
+                              color: 'var(--pc-brand-text)',
+                              backgroundColor: 'var(--pc-brand-soft-bg)',
+                              borderColor: 'var(--pc-brand-soft-border)',
+                            }}
+                          >
                             {adapterTypeLabel(adapter.adapterType)}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                              adapter.isUp ? 'pc-badge-safe' : 'pc-badge-caution'
-                            }`}
+                          </Tag>
+                          <Tag
+                            variant="outlined"
+                            className="m-0 rounded-full text-xs font-medium px-2 leading-[18px]"
+                            style={
+                              adapter.isUp
+                                ? {
+                                    color: 'var(--pc-safe)',
+                                    backgroundColor: 'var(--pc-safe-bg)',
+                                    borderColor: 'var(--pc-safe-border)',
+                                  }
+                                : {
+                                    color: 'var(--pc-caution)',
+                                    backgroundColor: 'var(--pc-caution-bg)',
+                                    borderColor: 'var(--pc-caution-border)',
+                                  }
+                            }
                           >
                             {adapter.isUp ? '已连接' : '未连接'}
-                          </span>
+                          </Tag>
                         </div>
                         <div className="text-xs pc-text-muted truncate mt-0.5">
                           {adapter.description}
@@ -436,9 +477,9 @@ function CopyableField({
         >
           <span className="truncate">{display}</span>
           {isCopied ? (
-            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--pc-safe)' }} />
+            <CheckOutlined className="shrink-0" style={{ color: 'var(--pc-safe)' }} />
           ) : (
-            <Copy className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-75 transition-opacity" />
+            <CopyOutlined className="shrink-0 opacity-0 group-hover:opacity-75 transition-opacity" />
           )}
         </button>
       ) : (

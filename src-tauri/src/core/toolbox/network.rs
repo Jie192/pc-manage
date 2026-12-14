@@ -1,6 +1,5 @@
 use crate::core::toolbox::system32_exe;
 use crate::error::{AppError, AppResult};
-use chrono::Utc;
 use serde::Serialize;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::process::Command;
@@ -46,16 +45,6 @@ pub struct NetworkOverview {
     pub primary_adapter_name: Option<String>,
     pub adapters: Vec<NetworkAdapterInfo>,
     pub proxy: SystemProxyInfo,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PublicIpInfo {
-    pub ip: String,
-    pub location: String,
-    pub isp: String,
-    pub source: String,
-    pub fetched_at: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,7 +119,7 @@ pub fn classify_adapter(if_type: u32, name: &str, description: &str) -> (&'stati
 }
 
 #[cfg(windows)]
-fn read_system_proxy() -> SystemProxyInfo {
+pub fn read_system_proxy() -> SystemProxyInfo {
     use crate::core::toolbox::reg;
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
@@ -158,7 +147,7 @@ fn read_system_proxy() -> SystemProxyInfo {
 }
 
 #[cfg(not(windows))]
-fn read_system_proxy() -> SystemProxyInfo {
+pub fn read_system_proxy() -> SystemProxyInfo {
     SystemProxyInfo {
         enabled: false,
         server: String::new(),
@@ -424,230 +413,6 @@ pub fn flush_dns_cache() -> AppResult<FlushDnsResult> {
     }
 }
 
-/// Parse JSON payload returned by supported public-IP providers.
-pub fn parse_public_ip_json(source: &str, body: &str) -> Option<PublicIpInfo> {
-    let val: serde_json::Value = serde_json::from_str(body).ok()?;
-    let fetched_at = Utc::now().to_rfc3339();
-
-    if source == "ipinfo.io" {
-        let ip = val.get("ip")?.as_str()?.trim().to_string();
-        if ip.is_empty() {
-            return None;
-        }
-        let parts: Vec<&str> = ["country", "region", "city"]
-            .iter()
-            .filter_map(|k| val.get(*k).and_then(|v| v.as_str()).map(str::trim))
-            .filter(|s| !s.is_empty())
-            .collect();
-        let location = parts.join(" · ");
-        let isp = val
-            .get("org")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        return Some(PublicIpInfo {
-            ip,
-            location,
-            isp,
-            source: source.to_string(),
-            fetched_at,
-        });
-    }
-
-    if source == "myip.ipip.net" {
-        let data = val.get("data")?;
-        let ip = data.get("ip")?.as_str()?.trim().to_string();
-        if ip.is_empty() {
-            return None;
-        }
-        let loc_arr = data
-            .get("location")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let loc_strs: Vec<String> = loc_arr
-            .iter()
-            .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
-            .filter(|s| !s.is_empty())
-            .collect();
-        let (location, isp) = if loc_strs.len() >= 4 {
-            (
-                loc_strs[..loc_strs.len() - 1].join(" · "),
-                loc_strs.last().cloned().unwrap_or_default(),
-            )
-        } else {
-            (loc_strs.join(" · "), String::new())
-        };
-        return Some(PublicIpInfo {
-            ip,
-            location,
-            isp,
-            source: source.to_string(),
-            fetched_at,
-        });
-    }
-
-    if source == "api.ipify.org" {
-        let ip = val.get("ip")?.as_str()?.trim().to_string();
-        if ip.is_empty() {
-            return None;
-        }
-        return Some(PublicIpInfo {
-            ip,
-            location: String::new(),
-            isp: String::new(),
-            source: source.to_string(),
-            fetched_at,
-        });
-    }
-
-    None
-}
-
-#[cfg(windows)]
-fn winhttp_get_https(host: &str, path: &str, timeout_ms: i32) -> AppResult<String> {
-    use crate::core::toolbox::reg::to_wide_null;
-    use std::ffi::c_void;
-    use windows::core::PCWSTR;
-    use windows::Win32::Networking::WinHttp::{
-        WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-        WinHttpQueryDataAvailable, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-        WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
-    };
-
-    struct WinHttpGuard(*mut c_void);
-    impl Drop for WinHttpGuard {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                unsafe {
-                    let _ = WinHttpCloseHandle(self.0);
-                }
-            }
-        }
-    }
-
-    let ua = to_wide_null("PC-Manage/0.1");
-    let h_session = unsafe {
-        WinHttpOpen(
-            PCWSTR(ua.as_ptr()),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        )
-    };
-    if h_session.is_null() {
-        return Err(AppError::System("WinHTTP 初始化失败".into()));
-    }
-    let _g_session = WinHttpGuard(h_session);
-
-    unsafe {
-        let _ = WinHttpSetTimeouts(h_session, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
-    }
-
-    let w_host = to_wide_null(host);
-    let h_connect = unsafe { WinHttpConnect(h_session, PCWSTR(w_host.as_ptr()), 443, 0) };
-    if h_connect.is_null() {
-        return Err(AppError::System(format!("无法连接 {}", host)));
-    }
-    let _g_connect = WinHttpGuard(h_connect);
-
-    let w_verb = to_wide_null("GET");
-    let w_path = to_wide_null(path);
-    let h_request = unsafe {
-        WinHttpOpenRequest(
-            h_connect,
-            PCWSTR(w_verb.as_ptr()),
-            PCWSTR(w_path.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            std::ptr::null(),
-            WINHTTP_FLAG_SECURE,
-        )
-    };
-    if h_request.is_null() {
-        return Err(AppError::System(format!("创建请求失败 {}", host)));
-    }
-    let _g_request = WinHttpGuard(h_request);
-
-    unsafe {
-        WinHttpSendRequest(h_request, None, None, 0, 0, 0)
-            .map_err(|e| AppError::System(format!("请求 {} 失败: {}", host, e)))?;
-        WinHttpReceiveResponse(h_request, std::ptr::null_mut())
-            .map_err(|e| AppError::System(format!("等待 {} 响应超时: {}", host, e)))?;
-    }
-
-    let mut body = Vec::with_capacity(1024);
-    const MAX_BODY: usize = 64 * 1024;
-    loop {
-        let mut avail = 0u32;
-        unsafe {
-            WinHttpQueryDataAvailable(h_request, &mut avail)
-                .map_err(|e| AppError::System(format!("读取响应失败: {}", e)))?;
-        }
-        if avail == 0 {
-            break;
-        }
-        let to_read = (avail as usize).min(MAX_BODY.saturating_sub(body.len()));
-        if to_read == 0 {
-            break;
-        }
-        let mut chunk = vec![0u8; to_read];
-        let mut read_len = 0u32;
-        unsafe {
-            WinHttpReadData(
-                h_request,
-                chunk.as_mut_ptr() as *mut c_void,
-                to_read as u32,
-                &mut read_len,
-            )
-            .map_err(|e| AppError::System(format!("读取响应内容失败: {}", e)))?;
-        }
-        if read_len == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..read_len as usize]);
-    }
-
-    Ok(String::from_utf8_lossy(&body).to_string())
-}
-
-/// On-demand public IP lookup via native Windows WinHTTP (never called automatically).
-pub fn fetch_public_ip() -> AppResult<PublicIpInfo> {
-    #[cfg(windows)]
-    {
-        let providers = [
-            ("myip.ipip.net", "myip.ipip.net", "/json"),
-            ("ipinfo.io", "ipinfo.io", "/json"),
-            ("api.ipify.org", "api.ipify.org", "/?format=json"),
-        ];
-
-        let mut last_err = String::new();
-        for (source, host, path) in providers {
-            match winhttp_get_https(host, path, 4000) {
-                Ok(body) => {
-                    if let Some(info) = parse_public_ip_json(source, &body) {
-                        return Ok(info);
-                    }
-                    last_err = format!("{} 返回格式异常", source);
-                }
-                Err(e) => {
-                    last_err = e.to_string();
-                }
-            }
-        }
-        Err(AppError::System(format!(
-            "公网 IP 查询失败，请检查网络连接或代理设置（{}）",
-            last_err
-        )))
-    }
-    #[cfg(not(windows))]
-    {
-        Err(AppError::System("仅 Windows 支持公网 IP 查询".into()))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -679,25 +444,5 @@ mod tests {
             classify_adapter(131, "Clash", "Wintun Userspace Tunnel"),
             ("tunnel", true)
         );
-    }
-
-    #[test]
-    fn test_parse_public_ip_json_providers() {
-        let ipinfo = r#"{"ip":"203.0.113.42","city":"Shanghai","region":"Shanghai","country":"CN","org":"AS4134 ChinaNet"}"#;
-        let p1 = parse_public_ip_json("ipinfo.io", ipinfo).unwrap();
-        assert_eq!(p1.ip, "203.0.113.42");
-        assert_eq!(p1.location, "CN · Shanghai · Shanghai");
-        assert_eq!(p1.isp, "AS4134 ChinaNet");
-
-        let ipip = r#"{"ret":"ok","data":{"ip":"198.51.100.8","location":["中国","广东","深圳","","电信"]}}"#;
-        let p2 = parse_public_ip_json("myip.ipip.net", ipip).unwrap();
-        assert_eq!(p2.ip, "198.51.100.8");
-        assert_eq!(p2.location, "中国 · 广东 · 深圳");
-        assert_eq!(p2.isp, "电信");
-
-        let ipify = r#"{"ip":"192.0.2.9"}"#;
-        let p3 = parse_public_ip_json("api.ipify.org", ipify).unwrap();
-        assert_eq!(p3.ip, "192.0.2.9");
-        assert_eq!(p3.source, "api.ipify.org");
     }
 }

@@ -47,11 +47,17 @@ pub struct MemoryRuleRecord {
     pub last_result: Option<String>,
 }
 
+fn default_close_to_tray() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub theme_mode: String, // "system" | "dark" | "light"
     pub memory_sample_interval_ms: u64,
+    #[serde(default = "default_close_to_tray")]
+    pub close_to_tray: bool,
 }
 
 impl Default for AppSettings {
@@ -59,14 +65,19 @@ impl Default for AppSettings {
         Self {
             theme_mode: "system".to_string(),
             memory_sample_interval_ms: 1000,
+            close_to_tray: true,
         }
     }
 }
 
 impl Storage {
-    pub fn open_default() -> AppResult<Self> {
+    pub fn default_data_dir() -> PathBuf {
         let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-        let dir = base.join("PCManage");
+        base.join("PCManage")
+    }
+
+    pub fn open_default() -> AppResult<Self> {
+        let dir = Self::default_data_dir();
         std::fs::create_dir_all(&dir)?;
         Self::open_at(&dir.join("pc_manage.db"))
     }
@@ -206,8 +217,11 @@ impl Storage {
                 "theme_mode" => settings.theme_mode = row.1,
                 "memory_sample_interval_ms" => {
                     if let Ok(v) = row.1.parse::<u64>() {
-                        settings.memory_sample_interval_ms = v.clamp(500, 5000);
+                        settings.memory_sample_interval_ms = v.clamp(1000, 10000);
                     }
+                }
+                "close_to_tray" => {
+                    settings.close_to_tray = row.1 != "false" && row.1 != "0";
                 }
                 _ => {}
             }
@@ -223,7 +237,11 @@ impl Storage {
         )?;
         conn.execute(
             "INSERT OR REPLACE INTO settings (key, value) VALUES ('memory_sample_interval_ms', ?1)",
-            params![settings.memory_sample_interval_ms.clamp(500, 5000).to_string()],
+            params![settings.memory_sample_interval_ms.clamp(1000, 10000).to_string()],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('close_to_tray', ?1)",
+            params![if settings.close_to_tray { "true" } else { "false" }],
         )?;
         Ok(())
     }
@@ -340,10 +358,22 @@ impl Storage {
         let safe_cooldown = rule.cooldown_seconds.max(300);
         let safe_sustain = rule.sustain_seconds.max(5);
         conn.execute(
-            "INSERT OR REPLACE INTO memory_rules
+            "INSERT INTO memory_rules
              (id, name, enabled, target_type, target_process, threshold_mb, threshold_percent,
               sustain_seconds, action, cooldown_seconds, last_triggered_at, last_result)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET
+              name = excluded.name,
+              enabled = excluded.enabled,
+              target_type = excluded.target_type,
+              target_process = excluded.target_process,
+              threshold_mb = excluded.threshold_mb,
+              threshold_percent = excluded.threshold_percent,
+              sustain_seconds = excluded.sustain_seconds,
+              action = excluded.action,
+              cooldown_seconds = excluded.cooldown_seconds,
+              last_triggered_at = excluded.last_triggered_at,
+              last_result = excluded.last_result",
             params![
                 rule.id,
                 rule.name,
@@ -376,5 +406,48 @@ impl Storage {
             params![now, result_msg, id],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upsert_memory_rule_preserves_order_when_toggling() {
+        let storage = Storage::open_in_memory().unwrap();
+        let initial = storage.list_memory_rules().unwrap();
+        assert!(initial.len() >= 2);
+        let original_ids: Vec<String> = initial.iter().map(|r| r.id.clone()).collect();
+
+        // Toggle the last rule and verify its position does NOT jump to the front
+        let mut last_rule = initial.last().unwrap().clone();
+        last_rule.enabled = !last_rule.enabled;
+        storage.upsert_memory_rule(&last_rule).unwrap();
+
+        let after = storage.list_memory_rules().unwrap();
+        let after_ids: Vec<String> = after.iter().map(|r| r.id.clone()).collect();
+        assert_eq!(original_ids, after_ids);
+        assert_eq!(after.last().unwrap().enabled, last_rule.enabled);
+    }
+
+    #[test]
+    fn settings_roundtrip_persists_close_to_tray_and_interval() {
+        let storage = Storage::open_in_memory().unwrap();
+        let def = storage.get_settings().unwrap();
+        assert!(def.close_to_tray);
+        assert_eq!(def.memory_sample_interval_ms, 1000);
+
+        let updated = AppSettings {
+            theme_mode: "dark".to_string(),
+            memory_sample_interval_ms: 2000,
+            close_to_tray: false,
+        };
+        storage.save_settings(&updated).unwrap();
+
+        let loaded = storage.get_settings().unwrap();
+        assert_eq!(loaded.theme_mode, "dark");
+        assert_eq!(loaded.memory_sample_interval_ms, 2000);
+        assert!(!loaded.close_to_tray);
     }
 }

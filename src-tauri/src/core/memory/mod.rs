@@ -1,4 +1,5 @@
 use crate::core::process::is_protected_process;
+use crate::core::toolbox::sysinfo::read_cpu_static_info;
 use chrono::Utc;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -19,6 +20,16 @@ pub struct SystemMemorySnapshot {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SystemCpuSnapshot {
+    pub timestamp_ms: i64,
+    pub usage_percent: f32,
+    pub cpu_name: String,
+    pub physical_cores: u32,
+    pub logical_processors: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProcessMemoryItem {
     pub pid: u32,
     pub parent_pid: u32,
@@ -27,9 +38,14 @@ pub struct ProcessMemoryItem {
     pub private_working_set: u64,
     pub working_set: u64,
     pub commit_bytes: u64,
+    pub cpu_percent: f32,
     pub priority: String,
     pub is_eco_mode: bool,
     pub is_protected: bool,
+    #[serde(skip)]
+    pub creation_time: u64,
+    #[serde(skip)]
+    pub cpu_time_100ns: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +59,7 @@ pub struct AppMemoryGroup {
     pub private_working_set: u64,
     pub working_set: u64,
     pub commit_bytes: u64,
+    pub cpu_percent: f32,
     pub trend_delta_5m: i64,
     pub priority: String,
     pub is_eco_mode: bool,
@@ -54,8 +71,68 @@ pub struct AppMemoryGroup {
 #[serde(rename_all = "camelCase")]
 pub struct MemorySnapshotPayload {
     pub system: SystemMemorySnapshot,
+    pub cpu: SystemCpuSnapshot,
     pub apps: Vec<AppMemoryGroup>,
     pub self_memory_bytes: u64,
+}
+
+/// Pure helper: compute total system CPU usage (%) from Win32 GetSystemTimes 100ns counters.
+/// Note: Win32 `kernel` time includes `idle` time.
+pub fn compute_system_cpu_percent(
+    prev: (u64, u64, u64),
+    curr: (u64, u64, u64),
+) -> (f32, u64) {
+    let idle_delta = curr.0.saturating_sub(prev.0);
+    let kernel_delta = curr.1.saturating_sub(prev.1);
+    let user_delta = curr.2.saturating_sub(prev.2);
+    let total_delta = kernel_delta.saturating_add(user_delta);
+    if total_delta == 0 {
+        return (0.0, 0);
+    }
+    let busy_delta = total_delta.saturating_sub(idle_delta);
+    let pct = ((busy_delta as f64 / total_delta as f64) * 100.0).clamp(0.0, 100.0) as f32;
+    (pct, total_delta)
+}
+
+/// Pure helper: compute a single process's normalized CPU usage (0..=100%, matching Task Manager).
+pub fn compute_process_cpu_percent(
+    prev_cpu_100ns: u64,
+    curr_cpu_100ns: u64,
+    sys_total_delta: u64,
+) -> f32 {
+    if sys_total_delta == 0 || curr_cpu_100ns < prev_cpu_100ns {
+        return 0.0;
+    }
+    let proc_delta = curr_cpu_100ns - prev_cpu_100ns;
+    ((proc_delta as f64 / sys_total_delta as f64) * 100.0).clamp(0.0, 100.0) as f32
+}
+
+#[cfg(windows)]
+fn filetime_to_u64(ft: windows::Win32::Foundation::FILETIME) -> u64 {
+    ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64)
+}
+
+#[cfg(windows)]
+fn collect_system_cpu_times() -> Option<(u64, u64, u64)> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetSystemTimes;
+
+    let mut idle = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    unsafe {
+        GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)).ok()?;
+    }
+    Some((
+        filetime_to_u64(idle),
+        filetime_to_u64(kernel),
+        filetime_to_u64(user),
+    ))
+}
+
+#[cfg(not(windows))]
+fn collect_system_cpu_times() -> Option<(u64, u64, u64)> {
+    None
 }
 
 fn friendly_app_name(exe_name: &str) -> String {
@@ -184,15 +261,15 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use windows::core::PWSTR;
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
     };
     use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
     use windows::Win32::System::Threading::{
-        GetPriorityClass, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION,
+        GetPriorityClass, GetProcessTimes, OpenProcess, QueryFullProcessImageNameW,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
     let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
@@ -226,6 +303,8 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
                 let mut exe_path = None;
                 let mut priority = "正常".to_string();
                 let mut is_eco_mode = false;
+                let mut creation_time = 0u64;
+                let mut cpu_time_100ns = 0u64;
 
                 if let Ok(handle) =
                     unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
@@ -242,12 +321,21 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
                     if ok_mem {
                         working_set = pmc.WorkingSetSize as u64;
                         commit_bytes = pmc.PrivateUsage as u64;
-                        // Align closely with Task Manager Active Private Working Set on Windows 10/11
                         private_ws = if commit_bytes > 0 {
                             working_set.min(commit_bytes)
                         } else {
                             working_set
                         };
+                    }
+
+                    let mut ct = FILETIME::default();
+                    let mut et = FILETIME::default();
+                    let mut kt = FILETIME::default();
+                    let mut ut = FILETIME::default();
+                    if unsafe { GetProcessTimes(handle, &mut ct, &mut et, &mut kt, &mut ut).is_ok() }
+                    {
+                        creation_time = filetime_to_u64(ct);
+                        cpu_time_100ns = filetime_to_u64(kt).saturating_add(filetime_to_u64(ut));
                     }
 
                     let mut path_len = path_buf.len() as u32;
@@ -288,6 +376,7 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
                     private_working_set: private_ws,
                     working_set,
                     commit_bytes,
+                    cpu_percent: 0.0,
                     priority: if protected {
                         "系统关键".to_string()
                     } else {
@@ -295,6 +384,8 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
                     },
                     is_eco_mode,
                     is_protected: protected,
+                    creation_time,
+                    cpu_time_100ns,
                 });
             }
 
@@ -316,10 +407,16 @@ pub fn collect_processes() -> Vec<ProcessMemoryItem> {
     Vec::new()
 }
 
-/// Groups multi-process apps (Chrome, Edge, VS Code, Electron, etc.) and tracks 5-minute memory trends.
+/// Groups multi-process apps (Chrome, Edge, VS Code, Electron, etc.), tracks 5-minute memory
+/// trends, and computes normalized 1Hz system & per-process CPU usage.
 pub struct MemoryTracker {
     trend_history: HashMap<String, VecDeque<(i64, u64)>>,
     system_history: VecDeque<SystemMemorySnapshot>,
+    cpu_static: (String, u32, u32),
+    prev_sys_cpu_times: Option<(u64, u64, u64)>,
+    prev_proc_cpu_times: HashMap<(u32, u64), u64>,
+    last_sys_cpu_percent: f32,
+    last_proc_cpu_percent: HashMap<(u32, u64), f32>,
 }
 
 impl Default for MemoryTracker {
@@ -333,6 +430,11 @@ impl MemoryTracker {
         Self {
             trend_history: HashMap::new(),
             system_history: VecDeque::with_capacity(120),
+            cpu_static: read_cpu_static_info(),
+            prev_sys_cpu_times: collect_system_cpu_times(),
+            prev_proc_cpu_times: HashMap::new(),
+            last_sys_cpu_percent: 0.0,
+            last_proc_cpu_percent: HashMap::new(),
         }
     }
 
@@ -342,9 +444,67 @@ impl MemoryTracker {
 
     pub fn sample_now(&mut self) -> MemorySnapshotPayload {
         let system = collect_system_memory();
-        let processes = collect_processes();
+        let mut processes = collect_processes();
+        let curr_sys_times = collect_system_cpu_times();
         let now_sec = system.timestamp_ms / 1000;
         let self_pid = std::process::id();
+
+        // Compute system & per-process CPU% via 100ns deltas; guard tiny intervals (< 10ms)
+        // when triggered immediately after user priority/EcoQoS actions.
+        let mut cpu_usage_percent = self.last_sys_cpu_percent;
+        if let (Some(prev), Some(curr)) = (self.prev_sys_cpu_times, curr_sys_times) {
+            let (sys_pct, sys_total_delta) = compute_system_cpu_percent(prev, curr);
+            if sys_total_delta >= 100_000 {
+                cpu_usage_percent = sys_pct;
+                self.last_sys_cpu_percent = sys_pct;
+                self.prev_sys_cpu_times = Some(curr);
+
+                let mut next_prev_proc = HashMap::with_capacity(processes.len());
+                let mut next_last_pct = HashMap::with_capacity(processes.len());
+
+                for proc_item in &mut processes {
+                    let key = (proc_item.pid, proc_item.creation_time);
+                    if proc_item.creation_time > 0 {
+                        if let Some(&prev_time) = self.prev_proc_cpu_times.get(&key) {
+                            let pct = compute_process_cpu_percent(
+                                prev_time,
+                                proc_item.cpu_time_100ns,
+                                sys_total_delta,
+                            );
+                            proc_item.cpu_percent = pct;
+                            next_last_pct.insert(key, pct);
+                        }
+                        next_prev_proc.insert(key, proc_item.cpu_time_100ns);
+                    }
+                }
+                self.prev_proc_cpu_times = next_prev_proc;
+                self.last_proc_cpu_percent = next_last_pct;
+            } else {
+                // Too short since previous tick: reuse cached CPU% so UI doesn't flicker to 0%
+                for proc_item in &mut processes {
+                    let key = (proc_item.pid, proc_item.creation_time);
+                    if let Some(&cached) = self.last_proc_cpu_percent.get(&key) {
+                        proc_item.cpu_percent = cached;
+                    }
+                }
+            }
+        } else if let Some(curr) = curr_sys_times {
+            self.prev_sys_cpu_times = Some(curr);
+            for proc_item in &processes {
+                if proc_item.creation_time > 0 {
+                    self.prev_proc_cpu_times
+                        .insert((proc_item.pid, proc_item.creation_time), proc_item.cpu_time_100ns);
+                }
+            }
+        }
+
+        let cpu = SystemCpuSnapshot {
+            timestamp_ms: system.timestamp_ms,
+            usage_percent: cpu_usage_percent,
+            cpu_name: self.cpu_static.0.clone(),
+            physical_cores: self.cpu_static.1,
+            logical_processors: self.cpu_static.2,
+        };
 
         let self_memory_bytes = processes
             .iter()
@@ -361,6 +521,7 @@ impl MemoryTracker {
 
         MemorySnapshotPayload {
             system,
+            cpu,
             apps,
             self_memory_bytes,
         }
@@ -388,8 +549,12 @@ impl MemoryTracker {
             let private_ws: u64 = list.iter().map(|p| p.private_working_set).sum();
             let working_set: u64 = list.iter().map(|p| p.working_set).sum();
             let commit_bytes: u64 = list.iter().map(|p| p.commit_bytes).sum();
+            let cpu_percent: f32 = list
+                .iter()
+                .map(|p| p.cpu_percent)
+                .sum::<f32>()
+                .clamp(0.0, 100.0);
             let is_protected = list.iter().any(|p| p.is_protected);
-            // Consider a multi-process app in Eco Mode if any of its accessible processes are throttled/idle
             let is_eco_mode = !is_protected && list.iter().any(|p| p.is_eco_mode);
             let priority = if is_protected {
                 "系统关键".to_string()
@@ -417,6 +582,7 @@ impl MemoryTracker {
                 private_working_set: private_ws,
                 working_set,
                 commit_bytes,
+                cpu_percent,
                 trend_delta_5m,
                 priority,
                 is_eco_mode,
@@ -437,7 +603,7 @@ mod tests {
     #[test]
     fn groups_multi_process_apps_and_detects_5m_growth() {
         let mut tracker = MemoryTracker::new();
-        let make_proc = |pid: u32, ws: u64| ProcessMemoryItem {
+        let make_proc = |pid: u32, ws: u64, cpu: f32| ProcessMemoryItem {
             pid,
             parent_pid: 1,
             name: "chrome.exe".into(),
@@ -445,25 +611,48 @@ mod tests {
             private_working_set: ws,
             working_set: ws,
             commit_bytes: ws,
+            cpu_percent: cpu,
             priority: "正常".into(),
             is_eco_mode: false,
             is_protected: false,
+            creation_time: 10,
+            cpu_time_100ns: 0,
         };
 
         let g1 = tracker.group_and_update_trends(
-            vec![make_proc(100, 500_000_000), make_proc(101, 300_000_000)],
+            vec![make_proc(100, 500_000_000, 6.5), make_proc(101, 300_000_000, 3.5)],
             1000,
         );
         assert_eq!(g1.len(), 1);
         assert_eq!(g1[0].display_name, "Google Chrome");
         assert_eq!(g1[0].process_count, 2);
         assert_eq!(g1[0].private_working_set, 800_000_000);
+        assert!((g1[0].cpu_percent - 10.0).abs() < 0.01);
         assert_eq!(g1[0].trend_delta_5m, 0);
 
         let g2 = tracker.group_and_update_trends(
-            vec![make_proc(100, 900_000_000), make_proc(101, 300_000_000)],
+            vec![make_proc(100, 900_000_000, 12.0), make_proc(101, 300_000_000, 2.0)],
             1120,
         );
         assert_eq!(g2[0].trend_delta_5m, 400_000_000);
+        assert!((g2[0].cpu_percent - 14.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn computes_system_and_process_cpu_percentages_accurately() {
+        // Prev: idle=1000, kernel=1500 (includes idle), user=500
+        // Curr: idle=1600 (+600), kernel=2300 (+800), user=700 (+200)
+        // Total delta = 800 + 200 = 1000; busy delta = 1000 - 600 = 400 => 40%
+        let (sys_pct, total_delta) =
+            compute_system_cpu_percent((1000, 1500, 500), (1600, 2300, 700));
+        assert_eq!(total_delta, 1000);
+        assert!((sys_pct - 40.0).abs() < 0.01);
+
+        // Process used 150 of 1000 total CPU time => 15%
+        let proc_pct = compute_process_cpu_percent(200, 350, total_delta);
+        assert!((proc_pct - 15.0).abs() < 0.01);
+
+        // Handles counter reset / PID wrap safely
+        assert_eq!(compute_process_cpu_percent(500, 100, total_delta), 0.0);
     }
 }

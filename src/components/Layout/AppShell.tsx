@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { PanelLeftClose } from 'lucide-react';
+import { Button, Spin, Tag } from 'antd';
+import { MenuFoldOutlined, MoonOutlined, StopOutlined, SunOutlined } from '@ant-design/icons';
 import { FEATURE_MODULES, getModuleById } from '@/modules/registry';
 import { useAppStore } from '@/stores/useAppStore';
 import { useDiskStore } from '@/modules/disk/useDiskStore';
 import { useCleanerStore } from '@/modules/cleaner/useCleanerStore';
+import { useStorageStore } from '@/modules/storage/useStorageStore';
+import { useMemoryStore } from '@/modules/memory/useMemoryStore';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ModuleErrorBoundary } from '@/components/ui/ErrorBoundary';
-import { ToastRegion } from '@/components/ui/ToastRegion';
 import { HoverTooltip } from '@/components/ui/InfoTooltip';
 import { WindowTitlebar } from '@/components/Layout/WindowTitlebar';
 import { isTauriRuntime } from '@/services/ipc';
 import { formatBytes } from '@/utils/format';
-import type { ThemeMode } from '@/types';
 
 export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -30,7 +31,6 @@ export function AppShell() {
 
   const activeModuleId = useAppStore((s) => s.activeModule);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
-  const themeMode = useAppStore((s) => s.themeMode);
   const resolvedTheme = useAppStore((s) => s.resolvedTheme);
   const setThemeMode = useAppStore((s) => s.setThemeMode);
   const runtime = useAppStore((s) => s.runtime);
@@ -38,8 +38,35 @@ export function AppShell() {
   const cleanableBytes = useAppStore((s) => s.cleanableBytes);
   const memoryPercent = useAppStore((s) => s.memoryPercent);
   const diskScanning = useDiskStore((s) => s.scanning);
+  const diskProgress = useDiskStore((s) => s.progress);
+  const cancelDiskScan = useDiskStore((s) => s.cancelScan);
   const cleaning = useCleanerStore((s) => s.cleaning);
   const cleanProgress = useCleanerStore((s) => s.cleanProgress);
+  const cancelSmartClean = useCleanerStore((s) => s.cancelSmartClean);
+  const storageTab = useStorageStore((s) => s.activeTab);
+  const openStorageSubView = useStorageStore((s) => s.openSubView);
+
+  const handleNavClick = (modId: string) => {
+    if (modId === activeModuleId) {
+      if (modId === 'memory') useMemoryStore.getState().backToMonitor();
+      return;
+    }
+    setActiveModule(modId);
+  };
+
+  const handleQuickToggleTheme = () => {
+    setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark');
+  };
+
+  const themeTooltipText =
+    resolvedTheme === 'dark'
+      ? '一键切换浅色模式（可在设置中恢复跟随系统）'
+      : '一键切换深色模式（可在设置中恢复跟随系统）';
+
+  const showBgScanBar =
+    diskScanning && !(activeModuleId === 'storage' && storageTab === 'disk');
+  const showBgCleanBar =
+    cleaning && !(activeModuleId === 'storage' && storageTab === 'clean');
 
   const primaryModules = FEATURE_MODULES.filter((m) => m.section === 'primary');
   const systemModules = FEATURE_MODULES.filter((m) => m.section === 'system');
@@ -82,33 +109,53 @@ export function AppShell() {
     await getCurrentWindow().toggleMaximize().catch(() => {});
   };
 
-  const themeOptions: { mode: ThemeMode; label: string }[] = [
-    { mode: 'system', label: '自动' },
-    { mode: 'dark', label: '暗夜' },
-    { mode: 'light', label: '晨雾' },
-  ];
-
   const renderBadge = (id: string) => {
-    if (id === 'disk' && diskScanning) {
-      return (
-        <span className="text-xs px-2 py-0.5 rounded-full pc-badge-brand tabular">
-          扫描中
-        </span>
-      );
-    }
-    if (id === 'cleaner' && cleaning) {
-      return (
-        <span className="text-xs px-2 py-0.5 rounded-full pc-badge-brand tabular">
-          {Math.round(cleanProgress?.percent ?? 0)}%
-        </span>
-      );
-    }
-    if (id === 'cleaner' && cleanableBytes >= 10 * 1024 * 1024) {
-      return (
-        <span className="text-xs px-2 py-0.5 rounded-full pc-badge-safe tabular">
-          {formatBytes(cleanableBytes, 0)}
-        </span>
-      );
+    if (id === 'storage') {
+      if (diskScanning) {
+        return (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-[11px] px-1.5 leading-[18px] tabular"
+            style={{
+              color: 'var(--pc-brand-text)',
+              backgroundColor: 'var(--pc-brand-soft-bg)',
+              borderColor: 'var(--pc-brand-soft-border)',
+            }}
+          >
+            扫描中
+          </Tag>
+        );
+      }
+      if (cleaning) {
+        return (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-[11px] px-1.5 leading-[18px] tabular"
+            style={{
+              color: 'var(--pc-brand-text)',
+              backgroundColor: 'var(--pc-brand-soft-bg)',
+              borderColor: 'var(--pc-brand-soft-border)',
+            }}
+          >
+            {Math.round(cleanProgress?.percent ?? 0)}%
+          </Tag>
+        );
+      }
+      if (cleanableBytes >= 10 * 1024 * 1024) {
+        return (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-[11px] px-1.5 leading-[18px] tabular"
+            style={{
+              color: 'var(--pc-safe)',
+              backgroundColor: 'var(--pc-safe-bg)',
+              borderColor: 'var(--pc-safe-border)',
+            }}
+          >
+            {formatBytes(cleanableBytes, 0)}
+          </Tag>
+        );
+      }
     }
     if (id === 'memory' && memoryPercent > 0) {
       return (
@@ -174,9 +221,9 @@ export function AppShell() {
                       type="button"
                       aria-label="隐藏侧边栏"
                       onClick={() => setSidebarOpen(false)}
-                      className="pc-glass-btn w-7 h-7 rounded-full inline-flex items-center justify-center pc-text-muted hover:text-[var(--pc-text)] shrink-0"
+                      className="pc-glass-btn w-7 h-7 rounded-full inline-flex items-center justify-center pc-text-muted hover:text-[var(--pc-text)] shrink-0 text-[15px]"
                     >
-                      <PanelLeftClose className="w-4 h-4" />
+                      <MenuFoldOutlined />
                     </button>
                   </HoverTooltip>
                 </div>
@@ -211,13 +258,10 @@ export function AppShell() {
                           type="button"
                           aria-current={active ? 'page' : undefined}
                           data-active={String(active)}
-                          onClick={() => setActiveModule(mod.id)}
+                          onClick={() => handleNavClick(mod.id)}
                           className="pc-nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-[12px] text-[14px] text-left min-h-[38px]"
                         >
-                          <Icon
-                            className="pc-nav-icon w-[17px] h-[17px] shrink-0"
-                            strokeWidth={active ? 2.1 : 1.8}
-                          />
+                          <Icon className="pc-nav-icon text-[16px] shrink-0" />
                           <span className="flex-1 truncate">{mod.label}</span>
                           {renderBadge(mod.id)}
                         </button>
@@ -241,13 +285,10 @@ export function AppShell() {
                           type="button"
                           aria-current={active ? 'page' : undefined}
                           data-active={String(active)}
-                          onClick={() => setActiveModule(mod.id)}
+                          onClick={() => handleNavClick(mod.id)}
                           className="pc-nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-[12px] text-[14px] text-left min-h-[38px]"
                         >
-                          <Icon
-                            className="pc-nav-icon w-[17px] h-[17px] shrink-0"
-                            strokeWidth={active ? 2.1 : 1.8}
-                          />
+                          <Icon className="pc-nav-icon text-[16px] shrink-0" />
                           <span className="flex-1 truncate">{mod.label}</span>
                         </button>
                       );
@@ -257,39 +298,27 @@ export function AppShell() {
               </div>
 
               {/* Quiet Glass Island Footer */}
-              <div className="space-y-2.5 px-1">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1.5 text-xs pc-text-muted">
-                    <span>外观</span>
-                    <span>
-                      {themeMode === 'system'
-                        ? `跟随系统(${resolvedTheme === 'dark' ? '暗夜' : '晨雾'})`
-                        : resolvedTheme === 'dark'
-                          ? '玄石暗夜'
-                          : '云母晨雾'}
+              <div className="px-1">
+                <div className="flex items-center justify-between gap-2 px-1.5 pt-2.5 border-t pc-divider text-xs pc-text-muted">
+                  <div className="flex items-center gap-2 min-w-0 truncate">
+                    <span className="truncate">
+                      {runtime.isElevated ? '管理员' : '标准权限'}
+                    </span>
+                    <span className="opacity-40">·</span>
+                    <span className="font-mono tabular truncate">
+                      {selfMemoryBytes > 0 ? formatBytes(selfMemoryBytes, 1) : '—'}
                     </span>
                   </div>
-                  <div className="pc-segmented-track grid grid-cols-3 gap-0.5 text-xs">
-                    {themeOptions.map((opt) => (
-                      <button
-                        key={opt.mode}
-                        type="button"
-                        aria-pressed={themeMode === opt.mode}
-                        data-selected={String(themeMode === opt.mode)}
-                        onClick={() => setThemeMode(opt.mode)}
-                        className="pc-seg-btn py-1 rounded-[8px] text-center"
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between px-1.5 pt-2 border-t pc-divider text-xs pc-text-muted">
-                  <span>{runtime.isElevated ? '管理员权限' : '标准权限'}</span>
-                  <span className="font-mono tabular">
-                    自身 {selfMemoryBytes > 0 ? formatBytes(selfMemoryBytes, 1) : '—'}
-                  </span>
+                  <HoverTooltip content={themeTooltipText} placement="top">
+                    <button
+                      type="button"
+                      aria-label={resolvedTheme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+                      onClick={handleQuickToggleTheme}
+                      className="pc-glass-btn w-7 h-7 rounded-full inline-flex items-center justify-center pc-text-sec hover:text-[var(--pc-brand-text)] shrink-0 text-[14px]"
+                    >
+                      {resolvedTheme === 'dark' ? <MoonOutlined /> : <SunOutlined />}
+                    </button>
+                  </HoverTooltip>
                 </div>
               </div>
             </div>
@@ -313,36 +342,103 @@ export function AppShell() {
                 type="button"
                 aria-current={mod.id === activeModuleId ? 'page' : undefined}
                 data-active={String(mod.id === activeModuleId)}
-                onClick={() => setActiveModule(mod.id)}
+                onClick={() => handleNavClick(mod.id)}
                 className="pc-nav-item-mobile px-2.5 py-1 rounded-lg text-[13px]"
               >
                 {mod.shortLabel}
               </button>
             ))}
           </div>
-          <div className="pc-segmented-track inline-flex gap-0.5 text-xs shrink-0">
-            {themeOptions.map((opt) => (
-              <button
-                key={opt.mode}
-                type="button"
-                data-selected={String(themeMode === opt.mode)}
-                onClick={() => setThemeMode(opt.mode)}
-                className="pc-seg-btn px-2 py-0.5 rounded-[7px]"
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <HoverTooltip content={themeTooltipText} placement="bottom">
+            <button
+              type="button"
+              aria-label={resolvedTheme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+              onClick={handleQuickToggleTheme}
+              className="pc-glass-btn w-7 h-7 rounded-full inline-flex items-center justify-center pc-text-sec hover:text-[var(--pc-brand-text)] shrink-0 text-[14px]"
+            >
+              {resolvedTheme === 'dark' ? <MoonOutlined /> : <SunOutlined />}
+            </button>
+          </HoverTooltip>
         </div>
 
-        {/* Main Content Pane */}
-        <main
-          className={`flex-1 min-w-0 min-h-0 px-5 md:px-6 pb-5 pt-0.5 overflow-x-hidden ${
-            activeModule.fullHeight
-              ? 'flex flex-col overflow-hidden pb-3.5'
-              : 'overflow-y-auto'
-          }`}
-        >
+        {/* Global Background Long-Running Task Banner (visible when user navigates away) */}
+        {(showBgScanBar || showBgCleanBar) && (
+          <div className="shrink-0 px-5 md:px-6 pb-2 space-y-1.5">
+            {showBgScanBar && (
+              <div
+                className="rounded-xl pc-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{ borderColor: 'var(--pc-brand-soft-border)' }}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Spin size="small" />
+                  <span className="font-medium shrink-0">
+                    后台磁盘分析中：{diskProgress?.rootPath ?? ''}
+                  </span>
+                  {diskProgress && (
+                    <span className="font-mono pc-text-muted tabular truncate">
+                      {diskProgress.scannedFiles.toLocaleString()} 文件 ·{' '}
+                      {formatBytes(diskProgress.scannedBytes)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      openStorageSubView('disk');
+                      setActiveModule('storage');
+                    }}
+                  >
+                    查看进度
+                  </Button>
+                  <Button size="small" danger icon={<StopOutlined />} onClick={cancelDiskScan}>
+                    取消
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {showBgCleanBar && (
+              <div
+                className="rounded-xl pc-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{ borderColor: 'var(--pc-safe-border)' }}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Spin size="small" />
+                  <span className="font-medium shrink-0">
+                    后台安全清理中：{cleanProgress?.currentCategory ?? ''}
+                  </span>
+                  {cleanProgress && (
+                    <span
+                      className="font-mono font-medium tabular truncate"
+                      style={{ color: 'var(--pc-safe)' }}
+                    >
+                      {Math.round(cleanProgress.percent)}% · 已释放{' '}
+                      {formatBytes(cleanProgress.freedBytes)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      openStorageSubView('clean');
+                      setActiveModule('storage');
+                    }}
+                  >
+                    查看进度
+                  </Button>
+                  <Button size="small" danger icon={<StopOutlined />} onClick={cancelSmartClean}>
+                    取消
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Main Content Pane (always viewport-fitted; each page pins its header & scrolls only its body) */}
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden pt-0.5">
           <ModuleErrorBoundary resetKey={activeModuleId}>
             <ActiveComponent />
           </ModuleErrorBoundary>
@@ -350,7 +446,6 @@ export function AppShell() {
       </div>
 
       <ConfirmDialog />
-      <ToastRegion />
     </div>
   );
 }

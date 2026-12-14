@@ -250,5 +250,6 @@ mod live_smoke_tests {
         assert!(sys.total_memory_bytes > 0);
         assert!(sys.physical_cores >= 1);
         assert!(sys.logical_processors >= sys.physical_cores);
+        assert!(!sys.gpus.is_empty(), "expected at least one GPU (discrete or integrated)");
     }
 }

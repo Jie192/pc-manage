@@ -6,17 +6,14 @@ import type {
   FlushDnsResult,
   HostsQuickInfo,
   NetworkOverview,
-  PublicIpInfo,
   SystemSummary,
 } from '@/types';
 import type { ToolboxToolId } from '@/modules/toolbox/registry';
 
 interface ToolboxStoreState {
-  activeToolId: ToolboxToolId | null;
+  activeToolId: ToolboxToolId;
   network: NetworkOverview | null;
   loadingNetwork: boolean;
-  publicIp: PublicIpInfo | null;
-  loadingPublicIp: boolean;
   flushingDns: boolean;
   hostsInfo: HostsQuickInfo | null;
   loadingHosts: boolean;
@@ -31,7 +28,6 @@ interface ToolboxStoreState {
   closeTool: () => void;
   loadNetwork: (silent?: boolean) => Promise<void>;
   loadHostsInfo: () => Promise<void>;
-  queryPublicIp: () => Promise<void>;
   flushDns: () => Promise<void>;
   openHosts: (asAdmin: boolean) => Promise<void>;
   loadEnvSummary: (silent?: boolean) => Promise<void>;
@@ -39,11 +35,9 @@ interface ToolboxStoreState {
 }
 
 export const useToolboxStore = create<ToolboxStoreState>((set) => ({
-  activeToolId: null,
+  activeToolId: 'network',
   network: null,
   loadingNetwork: false,
-  publicIp: null,
-  loadingPublicIp: false,
   flushingDns: false,
   hostsInfo: null,
   loadingHosts: false,
@@ -55,7 +49,7 @@ export const useToolboxStore = create<ToolboxStoreState>((set) => ({
   loadingSys: false,
 
   openTool: (activeToolId) => set({ activeToolId }),
-  closeTool: () => set({ activeToolId: null }),
+  closeTool: () => set({ activeToolId: 'network' }),
 
   loadNetwork: async (silent = false) => {
     set({ loadingNetwork: true });
@@ -77,18 +71,6 @@ export const useToolboxStore = create<ToolboxStoreState>((set) => ({
       set({ hostsInfo, loadingHosts: false });
     } catch {
       set({ loadingHosts: false });
-    }
-  },
-
-  queryPublicIp: async () => {
-    set({ loadingPublicIp: true });
-    try {
-      const publicIp = await ipcInvoke<PublicIpInfo>('fetch_public_ip');
-      set({ publicIp, loadingPublicIp: false });
-      useAppStore.getState().pushToast(`公网 IP：${publicIp.ip}`, 'safe');
-    } catch (err) {
-      set({ loadingPublicIp: false });
-      useAppStore.getState().pushToast(formatIpcError(err), 'caution');
     }
   },
 

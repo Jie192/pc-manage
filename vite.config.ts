@@ -10,6 +10,17 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'zustand'],
+          'vendor-antd': ['antd', '@ant-design/cssinjs'],
+          'vendor-antd-icons': ['@ant-design/icons'],
+        },
+      },
+    },
+  },
   clearScreen: false,
   server: {
     port: 1420,

@@ -17,6 +17,7 @@ interface DiskStore {
   breadcrumbs: DiskNodeItem[];
   children: DiskNodeItem[];
   loadingChildren: boolean;
+  snapshotDirty: boolean;
 
   fetchDrives: () => Promise<void>;
   setSelectedDrive: (mount: string) => void;
@@ -30,6 +31,7 @@ interface DiskStore {
   onScanError: (msg: string) => void;
   navigateToNode: (nodeId: number) => Promise<void>;
   refreshCurrentDirectory: () => Promise<void>;
+  markItemRemovedLocally: (removedPath: string) => void;
 }
 
 export const useDiskStore = create<DiskStore>((set, get) => ({
@@ -47,6 +49,7 @@ export const useDiskStore = create<DiskStore>((set, get) => ({
   breadcrumbs: [],
   children: [],
   loadingChildren: false,
+  snapshotDirty: false,
 
   fetchDrives: async () => {
     if (!isTauriRuntime()) return;
@@ -105,6 +108,7 @@ export const useDiskStore = create<DiskStore>((set, get) => ({
       currentNodeId: 0,
       breadcrumbs: [],
       children: [],
+      snapshotDirty: false,
     });
   },
 
@@ -120,6 +124,7 @@ export const useDiskStore = create<DiskStore>((set, get) => ({
       summary,
       progress: null,
       currentNodeId: summary.rootNodeId,
+      snapshotDirty: false,
     });
     await get().navigateToNode(summary.rootNodeId);
   },
@@ -148,5 +153,21 @@ export const useDiskStore = create<DiskStore>((set, get) => ({
   refreshCurrentDirectory: async () => {
     const nodeId = get().currentNodeId;
     await get().navigateToNode(nodeId);
+  },
+
+  markItemRemovedLocally: (removedPath) => {
+    const targetLower = removedPath.toLowerCase();
+    set((s) => ({
+      snapshotDirty: true,
+      children: s.children.filter((item) => item.path.toLowerCase() !== targetLower),
+      summary: s.summary
+        ? {
+            ...s.summary,
+            largeFiles: s.summary.largeFiles.filter(
+              (f) => f.path.toLowerCase() !== targetLower
+            ),
+          }
+        : null,
+    }));
   },
 }));

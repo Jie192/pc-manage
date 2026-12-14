@@ -1,36 +1,15 @@
-import { useEffect, useId, useRef } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Button, Modal } from 'antd';
+import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { useAppStore } from '@/stores/useAppStore';
 
 /**
- * Accessible modal confirmation dialog built on native <dialog> + showModal().
+ * Accessible Liquid Glass confirmation dialog backed by Ant Design Modal.
  * Closes immediately on confirm so long-running actions report live progress on-page
  * instead of freezing the user inside a modal spinner.
  */
 export function ConfirmDialog() {
   const req = useAppStore((s) => s.confirmRequest);
   const closeConfirm = useAppStore((s) => s.closeConfirm);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (req && !dialog.open) {
-      dialog.showModal();
-    } else if (!req && dialog.open) {
-      dialog.close();
-    }
-  }, [req]);
-
-  const handleClose = () => {
-    const dialog = dialogRef.current;
-    if (dialog) {
-      dialog.returnValue = '';
-    }
-    closeConfirm();
-  };
 
   const handleConfirm = () => {
     if (!req) return;
@@ -40,54 +19,51 @@ export function ConfirmDialog() {
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="pc-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={descId}
-      onClose={handleClose}
-    >
-      {req && (
-        <div className="p-5 space-y-4">
-          <div className="flex items-start gap-3">
-            <div
-              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                req.destructive ? 'pc-badge-danger' : 'pc-badge-brand'
-              }`}
-            >
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <div className="space-y-1.5 min-w-0">
-              <h1 id={titleId} className="text-base font-semibold leading-snug">
-                {req.title}
-              </h1>
-              <p id={descId} className="text-[13px] pc-text-sec leading-relaxed whitespace-pre-line">
-                {req.description}
-              </p>
-            </div>
-          </div>
-
+    <Modal
+      open={Boolean(req)}
+      centered
+      destroyOnHidden
+      closable={false}
+      width={448}
+      onCancel={closeConfirm}
+      footer={
+        req ? (
           <div className="flex justify-end gap-2 pt-3 border-t pc-divider">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => dialogRef.current?.close('cancel')}
-              className="px-4 py-2 rounded-lg text-[13px] pc-btn-ghost"
-            >
+            <Button autoFocus onClick={closeConfirm}>
               {req.cancelLabel ?? '取消'}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              type="primary"
+              danger={Boolean(req.destructive)}
               onClick={handleConfirm}
-              className={`px-4 py-2 rounded-lg text-[13px] font-semibold transition ${
-                req.destructive ? 'pc-badge-danger hover:opacity-90' : 'pc-btn-primary'
-              }`}
             >
               {req.confirmLabel}
-            </button>
+            </Button>
+          </div>
+        ) : null
+      }
+      styles={{
+        body: { padding: '4px 0 8px 0' },
+        footer: { marginTop: 12 },
+      }}
+    >
+      {req && (
+        <div className="flex items-start gap-3">
+          <div
+            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-base ${
+              req.destructive ? 'pc-badge-danger' : 'pc-badge-brand'
+            }`}
+          >
+            <ExclamationCircleOutlined />
+          </div>
+          <div className="space-y-1.5 min-w-0">
+            <h2 className="text-base font-semibold leading-snug m-0">{req.title}</h2>
+            <p className="text-[13px] pc-text-sec leading-relaxed whitespace-pre-line m-0">
+              {req.description}
+            </p>
           </div>
         </div>
       )}
-    </dialog>
+    </Modal>
   );
 }

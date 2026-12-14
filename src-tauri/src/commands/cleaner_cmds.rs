@@ -1,6 +1,6 @@
 use crate::core::cleaner::deep_clean::{
-    clean_windows_update_cache, get_deep_clean_status, run_winsxs_cleanup, set_hibernation,
-    DeepCleanActionResult, DeepCleanStatus,
+    get_deep_clean_status, run_winsxs_cleanup, set_hibernation, DeepCleanActionResult,
+    DeepCleanStatus,
 };
 use crate::core::cleaner::executor::{
     execute_smart_clean_with_progress, move_paths_to_trash, CleanExecutionResult,
@@ -104,7 +104,6 @@ pub async fn run_deep_clean_action(
     let res = tauri::async_runtime::spawn_blocking(move || match act.as_str() {
         "disable_hibernation" => set_hibernation(false),
         "enable_hibernation" => set_hibernation(true),
-        "clean_windows_update" => clean_windows_update_cache(),
         "winsxs_cleanup" => run_winsxs_cleanup(),
         _ => Err(crate::error::AppError::InvalidArgument(format!(
             "未知深度清理动作: {}",

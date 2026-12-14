@@ -10,6 +10,15 @@ export function formatBytes(bytes: number, decimals = 1): string {
   return `${sign}${val.toFixed(d)} ${units[i]}`;
 }
 
+export function formatSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 B/s';
+  const k = 1024;
+  if (bytesPerSec < k) return `${Math.round(bytesPerSec)} B/s`;
+  if (bytesPerSec < k * k) return `${(bytesPerSec / k).toFixed(1)} KB/s`;
+  if (bytesPerSec < k * k * k) return `${(bytesPerSec / (k * k)).toFixed(2)} MB/s`;
+  return `${(bytesPerSec / (k * k * k)).toFixed(2)} GB/s`;
+}
+
 export function formatRelativeTime(unixSec: number): string {
   if (!unixSec) return '—';
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);

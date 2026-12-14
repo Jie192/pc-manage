@@ -6,11 +6,11 @@
 
 ## 一、品牌色彩与双主题体系
 
-应用支持 **三态主题切换**（`自动跟随系统` / `玄石暗夜` / `云母晨雾`），通过 `<meta name="color-scheme">` 驱动 CSS 原生 `light-dark()`，并同步 Windows 窗口明暗与 Win11 Mica 色调。
+应用支持 **三态主题切换**（`自动跟随系统` / `深色模式` / `浅色模式`），通过 `<meta name="color-scheme">` 与 `html[data-theme]` 驱动 CSS 原生 `light-dark()`，并同步 Windows 窗口明暗与 Win11 Mica 色调。
 
 ### 1.1 表面与画布色板
 
-| Token | 云母晨雾（浅色） | 玄石暗夜（深色） | 用途 |
+| Token | 浅色模式 | 深色模式 | 用途 |
 |---|---|---|---|
 | `--pc-bg-canvas` | `#F2F4F8` | `#0A0C12` | Win10 主窗口画布底色 |
 | `--pc-bg-canvas-mica` | `rgba(242,244,248,0.58)` | `rgba(10,12,18,0.56)` | Win11 Mica 模式下透出壁纸的半透明着色层 |
@@ -43,8 +43,9 @@
 ## 二、Liquid Glass 双层材质与布局纪律
 
 ### 2.1 严格的“功能层 vs 内容层”隔离
-- **功能层（允许使用 `.pc-glass`）**：仅限 4 处——左侧悬浮导航侧栏岛、居中确认弹窗（`<dialog>`）、右下角 Toast 通知、悬浮术语提示（Tooltip）。
-- **内容层（严禁使用毛玻璃）**：KPI 卡片、磁盘表格、Treemap、清理清单、进程监控表统一使用高对比 `.pc-card` 实底表面，保障数据密集场景下的清晰可读性。
+- **功能层（允许使用 `.pc-glass` / `.pc-antd-glass-*`）**：仅限 4 处——左侧悬浮导航侧栏岛、Antd 确认弹窗（`Modal`）、右下角通知（`App.notification`）、悬浮术语提示（`Tooltip`）。
+- **内容层（严禁使用毛玻璃）**：KPI 卡片、Antd `Card` / `Table` / `Descriptions`、Treemap、清理清单统一使用高对比实底表面，保障数据密集场景下的清晰可读性。
+- **组件与图标体系**：基础交互控件与表格/表单统一基于 **Ant Design v6（`antd`）** + **`@ant-design/icons`**，由 `src/theme/antdTheme.ts` 同步映射星云靛紫浅/深双主题 Token。
 
 ### 2.2 整窗圆角与同心几何
 - 窗口默认无边框透明（`decorations: false, transparent: true`），`.pc-window-shell` 采用 **`16px` 抗锯齿圆角** + `1px` 细外描边；窗口最大化时自动通过 `data-maximized="true"` 切回 `0px` 直角贴边。
@@ -61,7 +62,7 @@
 ## 三、交互细节与无障碍降级
 
 - **手势规范**：全部按钮、开关、下拉、复选框与可点击项统一 `cursor: pointer`，禁用态 `cursor: not-allowed`。
-- **术语悬浮提示（`InfoTooltip.tsx`）**：针对普通用户不易理解的 Windows 概念（私有工作集、Commit、工作集修剪、能效模式 EcoQoS、目录联接点、WinSxS 等）提供 `?` 触发的精简气泡，采用 `useLayoutEffect` 实时测量真实气泡宽高，确保在屏幕任意边缘位置箭头精准对齐不偏移。
-- **Toast 对齐规范（`ToastRegion.tsx`）**：状态圆点、正文首行与右侧关闭按钮统一到 `20px` 行高盒内垂直居中，且弹窗打开期间自动隐藏 Toast 避免叠层遮挡。
+- **术语悬浮提示（`InfoTooltip.tsx`）**：基于 `antd Tooltip` + `@ant-design/icons` 提供 `?` 触发的 Liquid Glass 气泡提示，自动处理视口边缘翻转防遮挡。
+- **通知队列（`AntdThemeProvider.tsx` + `services/feedback.ts`）**：统一使用 `Antd App` + `notification` 呈现右下角毛玻璃通知（最多 4 条、悬停自动暂停计时），通过桥接函数兼容全站 Zustand Store 与 Tauri 后台事件调用。
 - **满屏无外层滚动**：实时内存监控页通过模块声明 `fullHeight: true` 自适应窗口高度，仅进程表格内部滚动，整窗不出现多余滚动条。
 - **系统无障碍降级**：完整适配 `prefers-reduced-transparency: reduce`（退回实底高对比并移除 `backdrop-filter`）、`prefers-contrast: more`（加强边框与填充对比）和 `prefers-reduced-motion: reduce`（关闭过渡与形变动效）。

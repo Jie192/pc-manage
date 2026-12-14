@@ -1,9 +1,13 @@
 import { useEffect } from 'react';
 import { AppShell } from '@/components/Layout/AppShell';
-import { useAppStore } from '@/stores/useAppStore';
+import { consumeRelaunchRoute, useAppStore } from '@/stores/useAppStore';
 import { useDiskStore } from '@/modules/disk/useDiskStore';
 import { useCleanerStore } from '@/modules/cleaner/useCleanerStore';
+import { useStorageStore, type StorageTab } from '@/modules/storage/useStorageStore';
 import { useMemoryStore } from '@/modules/memory/useMemoryStore';
+import { useToolboxStore } from '@/modules/toolbox/useToolboxStore';
+import { useNetworkTelemetryStore } from '@/modules/dashboard/useNetworkTelemetryStore';
+import type { ToolboxToolId } from '@/modules/toolbox/registry';
 import { applyThemeMode } from '@/services/theme';
 import { ipcInvoke, ipcListen, isTauriRuntime } from '@/services/ipc';
 import type {
@@ -13,6 +17,7 @@ import type {
   DiskScanProgress,
   DiskScanSummary,
   MemorySnapshotPayload,
+  NetworkTelemetrySnapshot,
   ThemeMode,
 } from '@/types';
 
@@ -29,17 +34,51 @@ export function App() {
     mq.addEventListener('change', onSystemThemeChange);
 
     // 2. Hydrate initial runtime state from Rust backend
-    appStore.refreshRuntime();
+    appStore.refreshRuntime().then(() => {
+      const restored = consumeRelaunchRoute();
+      if (restored) {
+        const currentApp = useAppStore.getState();
+        currentApp.setActiveModule(restored.activeModule);
+        if (restored.settingsTab) {
+          currentApp.setSettingsTab(restored.settingsTab);
+        }
+        if (
+          restored.storageTab === 'disk' ||
+          restored.storageTab === 'clean' ||
+          restored.storageTab === 'dedup'
+        ) {
+          useStorageStore.getState().setActiveTab(restored.storageTab as StorageTab);
+        }
+        if (restored.deepCleanExpanded) {
+          useStorageStore.getState().setDeepCleanExpanded(true);
+        }
+        if (restored.memorySubView === 'rules') {
+          useMemoryStore.getState().openRules();
+        }
+        if (restored.toolboxToolId) {
+          useToolboxStore.getState().openTool(restored.toolboxToolId as ToolboxToolId);
+        }
+        if (currentApp.runtime.isElevated) {
+          currentApp.pushToast('已切换至管理员权限模式，并为您恢复至原页面', 'safe');
+        }
+      }
+    });
+    appStore.refreshAutostart();
     appStore.refreshWhitelist();
     appStore.refreshAuditLogs(30);
     diskStore.fetchDrives();
     memStore.fetchInitial();
+    useNetworkTelemetryStore.getState().fetchInitial();
 
     if (isTauriRuntime()) {
       ipcInvoke<AppSettings>('get_settings')
         .then((s) => {
+          useAppStore.getState().hydrateSettings(s);
           if (s.themeMode === 'system' || s.themeMode === 'dark' || s.themeMode === 'light') {
-            useAppStore.getState().setThemeMode(s.themeMode as ThemeMode);
+            const current = useAppStore.getState().themeMode;
+            if (current !== s.themeMode) {
+              useAppStore.getState().setThemeMode(s.themeMode as ThemeMode);
+            }
           }
         })
         .catch(() => {});
@@ -91,6 +130,9 @@ export function App() {
         useMemoryStore.getState().setSnapshot(snap);
         useAppStore.getState().setSelfMemoryBytes(snap.selfMemoryBytes);
         useAppStore.getState().setMemoryPercent(snap.system.usagePercent);
+      }),
+      ipcListen<NetworkTelemetrySnapshot>('telemetry:network', (netSnap) => {
+        useNetworkTelemetryStore.getState().setSnapshot(netSnap);
       }),
       ipcListen<{ ruleName: string; summary: string }>('memory:rule_triggered', (evt) => {
         useAppStore.getState().pushToast(`[自动规则] ${evt.ruleName}：${evt.summary}`, 'caution');

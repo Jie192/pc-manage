@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
+import { Button, Space } from 'antd';
 import {
-  Check,
-  Copy,
-  FileCode2,
-  FolderOpen,
-  RefreshCw,
-  RotateCw,
-  Shield,
-} from 'lucide-react';
+  CheckOutlined,
+  CopyOutlined,
+  FileTextOutlined,
+  FolderOpenOutlined,
+  ReloadOutlined,
+  SafetyOutlined,
+  SyncOutlined,
+} from '@ant-design/icons';
 import { SectionCard } from '@/components/ui/Primitives';
 import { HoverTooltip, TermHelp } from '@/components/ui/InfoTooltip';
 import { GLOSSARY } from '@/constants/glossary';
@@ -100,73 +101,60 @@ export function HostsPanel() {
             : '点击「管理员编辑」时仅对记事本单独申请 UAC 提权，无需重启 PC Manage'
         }
         action={
-          <button
-            type="button"
-            disabled={loadingHosts}
+          <Button
+            size="small"
+            loading={loadingHosts}
+            icon={<ReloadOutlined />}
             onClick={loadHostsInfo}
-            className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingHosts ? 'animate-spin' : ''}`} />
             刷新信息
-          </button>
+          </Button>
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl pc-elevated text-[13px]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <FileCode2 className="w-4 h-4 shrink-0" style={{ color: 'var(--pc-brand-text)' }} />
+            <FileTextOutlined className="shrink-0" style={{ color: 'var(--pc-brand-text)' }} />
             <span className="font-mono break-all">{hostsPath}</span>
           </div>
-          <button
-            type="button"
+          <Button
+            size="small"
+            icon={
+              copiedPath ? (
+                <CheckOutlined style={{ color: 'var(--pc-safe)' }} />
+              ) : (
+                <CopyOutlined />
+              )
+            }
             onClick={handleCopyPath}
-            className="pc-btn-ghost px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1 shrink-0"
           >
-            {copiedPath ? (
-              <Check className="w-3.5 h-3.5" style={{ color: 'var(--pc-safe)' }} />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
             {copiedPath ? '已复制' : '复制路径'}
-          </button>
+          </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <button
-            type="button"
+        <Space wrap size={10} className="pt-1">
+          <Button
+            type="primary"
+            icon={<SafetyOutlined />}
             onClick={() => openHosts(true)}
-            className="px-4 py-2 rounded-lg text-[13px] pc-btn-primary inline-flex items-center gap-1.5"
           >
-            <Shield className="w-4 h-4" />
             {runtime.isElevated ? '编辑 Hosts（记事本）' : '管理员编辑（记事本）'}
-          </button>
-          <button
-            type="button"
-            onClick={() => openHosts(false)}
-            className="px-3.5 py-2 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
-          >
-            <FileCode2 className="w-4 h-4" />
+          </Button>
+          <Button icon={<FileTextOutlined />} onClick={() => openHosts(false)}>
             只读快速打开
-          </button>
-          <button
-            type="button"
-            onClick={handleRevealHosts}
-            className="px-3.5 py-2 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
-          >
-            <FolderOpen className="w-4 h-4" />
+          </Button>
+          <Button icon={<FolderOpenOutlined />} onClick={handleRevealHosts}>
             在资源管理器中定位
-          </button>
+          </Button>
           <HoverTooltip content={GLOSSARY.dnsFlush} placement="bottom">
-            <button
-              type="button"
-              disabled={flushingDns}
+            <Button
+              loading={flushingDns}
+              icon={<SyncOutlined />}
               onClick={flushDns}
-              className="px-3.5 py-2 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
             >
-              <RotateCw className={`w-4 h-4 ${flushingDns ? 'animate-spin' : ''}`} />
               {flushingDns ? '刷新中...' : '刷新 DNS 缓存'}
-            </button>
+            </Button>
           </HoverTooltip>
-        </div>
+        </Space>
       </SectionCard>
     </div>
   );

@@ -1,18 +1,20 @@
-import type { ComponentType } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType, CSSProperties } from 'react';
+
+export type IconComponent = ComponentType<{
+  className?: string;
+  style?: CSSProperties;
+}>;
 
 /**
  * Plugin-style feature module contract.
- * Set `fullHeight: true` for viewport-fitted monitors (e.g. Memory Monitor) that manage
- * their own internal table scrolling without triggering an outer window scrollbar.
+ * Every page uses `PageLayout` to pin its header at the top and scope scrolling to its body.
  */
 export interface FeatureModule {
   id: string;
   label: string;
   shortLabel: string;
   description: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   section: 'primary' | 'system';
-  fullHeight?: boolean;
   component: ComponentType;
 }

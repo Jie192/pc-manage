@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Button, Empty, Input, Space, Table, Tag } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import {
-  Check,
-  Copy,
-  ExternalLink,
-  FolderOpen,
-  RefreshCw,
-  Search,
-} from 'lucide-react';
+  CheckOutlined,
+  CopyOutlined,
+  ExportOutlined,
+  FolderOpenOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
 import { AppleSwitch, SectionCard, SegmentedTabs } from '@/components/ui/Primitives';
 import { TermHelp } from '@/components/ui/InfoTooltip';
 import { GLOSSARY } from '@/constants/glossary';
@@ -14,6 +16,7 @@ import { useToolboxStore } from '@/modules/toolbox/useToolboxStore';
 import { useAppStore } from '@/stores/useAppStore';
 import { formatIpcError, ipcInvoke } from '@/services/ipc';
 import { copyTextToClipboard } from '@/utils/format';
+import type { EnvVarItem, PathEntryItem } from '@/types';
 
 type EnvViewMode = 'path' | 'user' | 'system' | 'all';
 
@@ -102,6 +105,225 @@ export function EnvPathPanel() {
   const userVarCount = (envSummary?.variables ?? []).filter((v) => v.scope === 'user').length;
   const sysVarCount = (envSummary?.variables ?? []).filter((v) => v.scope === 'system').length;
 
+  const pathColumns: ColumnsType<PathEntryItem> = [
+    {
+      title: '#',
+      dataIndex: 'index',
+      key: 'index',
+      width: 52,
+      render: (idx: number) => <span className="font-mono text-xs pc-text-muted tabular">{idx}</span>,
+    },
+    {
+      title: '作用域',
+      dataIndex: 'scope',
+      key: 'scope',
+      width: 76,
+      render: (scope: string) => (
+        <Tag
+          variant="outlined"
+          className="m-0 rounded-full text-xs px-2 leading-[18px]"
+          style={
+            scope === 'system'
+              ? {
+                  color: 'var(--pc-info)',
+                  backgroundColor: 'var(--pc-info-bg)',
+                  borderColor: 'var(--pc-info-border)',
+                }
+              : {
+                  color: 'var(--pc-brand-text)',
+                  backgroundColor: 'var(--pc-brand-soft-bg)',
+                  borderColor: 'var(--pc-brand-soft-border)',
+                }
+          }
+        >
+          {scope === 'system' ? '系统' : '用户'}
+        </Tag>
+      ),
+    },
+    {
+      title: '目录路径',
+      key: 'rawValue',
+      render: (_, entry) => {
+        const showExpanded = entry.expandedValue.toLowerCase() !== entry.rawValue.toLowerCase();
+        return (
+          <div>
+            <div className="font-mono break-all leading-snug">{entry.rawValue}</div>
+            {showExpanded && (
+              <div className="text-xs pc-text-muted font-mono break-all mt-0.5">
+                → {entry.expandedValue}
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      title: '体检状态',
+      key: 'status',
+      width: 140,
+      render: (_, entry) =>
+        entry.status === 'missing' ? (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-xs font-medium"
+            style={{
+              color: 'var(--pc-danger)',
+              backgroundColor: 'var(--pc-danger-bg)',
+              borderColor: 'var(--pc-danger-border)',
+            }}
+          >
+            目录不存在
+          </Tag>
+        ) : entry.status === 'duplicate' ? (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-xs font-medium"
+            style={{
+              color: 'var(--pc-caution)',
+              backgroundColor: 'var(--pc-caution-bg)',
+              borderColor: 'var(--pc-caution-border)',
+            }}
+          >
+            重复
+            {entry.duplicateOfScope
+              ? ` (${entry.duplicateOfScope === 'system' ? '同系统' : '同用户'})`
+              : ''}
+          </Tag>
+        ) : (
+          <Tag
+            variant="outlined"
+            className="m-0 rounded-full text-xs font-medium"
+            style={{
+              color: 'var(--pc-safe)',
+              backgroundColor: 'var(--pc-safe-bg)',
+              borderColor: 'var(--pc-safe-border)',
+            }}
+          >
+            有效
+          </Tag>
+        ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 96,
+      align: 'right',
+      render: (_, entry) => {
+        const rowKey = `path-${entry.index}`;
+        return (
+          <Space size={4}>
+            <Button
+              size="small"
+              aria-label="复制路径"
+              icon={
+                copiedKey === rowKey ? (
+                  <CheckOutlined style={{ color: 'var(--pc-safe)' }} />
+                ) : (
+                  <CopyOutlined />
+                )
+              }
+              onClick={() => handleCopy(entry.expandedValue, 'PATH 路径', rowKey)}
+            />
+            {entry.exists && (
+              <Button
+                size="small"
+                aria-label="在资源管理器中打开"
+                icon={<FolderOpenOutlined />}
+                onClick={() => handleRevealDir(entry.expandedValue)}
+              />
+            )}
+          </Space>
+        );
+      },
+    },
+  ];
+
+  const varColumns: ColumnsType<EnvVarItem> = [
+    {
+      title: '变量名',
+      dataIndex: 'name',
+      key: 'name',
+      width: 196,
+      sorter: (a, b) => a.name.localeCompare(b.name),
+      render: (name: string) => <span className="font-mono font-semibold break-all">{name}</span>,
+    },
+    {
+      title: '作用域',
+      dataIndex: 'scope',
+      key: 'scope',
+      width: 76,
+      render: (scope: string) => (
+        <Tag
+          variant="outlined"
+          className="m-0 rounded-full text-xs px-2 leading-[18px]"
+          style={
+            scope === 'system'
+              ? {
+                  color: 'var(--pc-info)',
+                  backgroundColor: 'var(--pc-info-bg)',
+                  borderColor: 'var(--pc-info-border)',
+                }
+              : {
+                  color: 'var(--pc-brand-text)',
+                  backgroundColor: 'var(--pc-brand-soft-bg)',
+                  borderColor: 'var(--pc-brand-soft-border)',
+                }
+          }
+        >
+          {scope === 'system' ? '系统' : '用户'}
+        </Tag>
+      ),
+    },
+    {
+      title: '变量值',
+      key: 'rawValue',
+      render: (_, v) => {
+        const rowKey = `${v.scope}-${v.name}`;
+        const isLong = v.rawValue.length > 140;
+        const isExpanded = expandedVarKeys.has(rowKey);
+        const displayed = isLong && !isExpanded ? `${v.rawValue.slice(0, 140)}…` : v.rawValue;
+        return (
+          <div>
+            <div className="font-mono break-all leading-snug">{displayed}</div>
+            {isLong && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => toggleExpandVar(rowKey)}
+                className="px-0 h-auto text-xs mt-1"
+              >
+                {isExpanded ? '收起完整值' : `展开全部 (${v.rawValue.length} 字符)`}
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      title: '复制',
+      key: 'copy',
+      width: 64,
+      align: 'right',
+      render: (_, v) => {
+        const rowKey = `${v.scope}-${v.name}`;
+        return (
+          <Button
+            size="small"
+            aria-label={`复制 ${v.name}`}
+            icon={
+              copiedKey === rowKey ? (
+                <CheckOutlined style={{ color: 'var(--pc-safe)' }} />
+              ) : (
+                <CopyOutlined />
+              )
+            }
+            onClick={() => handleCopy(v.rawValue, v.name, rowKey)}
+          />
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
@@ -114,40 +336,35 @@ export function EnvPathPanel() {
               { value: 'path', label: `PATH 体检 (${envSummary?.totalPathCount ?? 0})` },
               { value: 'user', label: `用户变量 (${userVarCount})` },
               { value: 'system', label: `系统变量 (${sysVarCount})` },
-              { value: 'all', label: `全部变量` },
+              { value: 'all', label: '全部变量' },
             ]}
           />
-          <div className="relative min-w-[220px]">
-            <Search className="w-4 h-4 pc-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={mode === 'path' ? '筛选 PATH 目录...' : '搜索变量名或值...'}
-              className="w-full pl-9 pr-3 py-1.5 rounded-[10px] text-[13px] pc-elevated outline-none min-h-[34px]"
-            />
-          </div>
+          <Input
+            allowClear
+            prefix={<SearchOutlined className="pc-text-muted" />}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={mode === 'path' ? '筛选 PATH 目录...' : '搜索变量名或值...'}
+            className="w-56"
+          />
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={loadingEnv}
+        <Space size={8}>
+          <Button
+            loading={loadingEnv}
+            icon={<ReloadOutlined />}
             onClick={() => loadEnvSummary()}
-            className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingEnv ? 'animate-spin' : ''}`} />
             刷新
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            type="primary"
+            icon={<ExportOutlined />}
             onClick={handleOpenSystemEnv}
-            className="px-3.5 py-1.5 rounded-lg text-[13px] pc-btn-primary inline-flex items-center gap-1.5"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
             打开系统环境变量设置
-          </button>
-        </div>
+          </Button>
+        </Space>
       </div>
 
       {mode === 'path' ? (
@@ -164,7 +381,17 @@ export function EnvPathPanel() {
                   {envSummary?.totalPathCount ?? 0}
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs pc-badge-brand">系统 + 用户</span>
+              <Tag
+                variant="outlined"
+                className="m-0 rounded-full text-xs px-2.5"
+                style={{
+                  color: 'var(--pc-brand-text)',
+                  backgroundColor: 'var(--pc-brand-soft-bg)',
+                  borderColor: 'var(--pc-brand-soft-border)',
+                }}
+              >
+                系统 + 用户
+              </Tag>
             </div>
 
             <div className="rounded-2xl pc-card p-4 flex items-center justify-between">
@@ -182,13 +409,25 @@ export function EnvPathPanel() {
                   {envSummary?.missingPathCount ?? 0}
                 </div>
               </div>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                  (envSummary?.missingPathCount ?? 0) > 0 ? 'pc-badge-danger' : 'pc-badge-safe'
-                }`}
+              <Tag
+                variant="outlined"
+                className="m-0 rounded-full text-xs font-medium px-2.5"
+                style={
+                  (envSummary?.missingPathCount ?? 0) > 0
+                    ? {
+                        color: 'var(--pc-danger)',
+                        backgroundColor: 'var(--pc-danger-bg)',
+                        borderColor: 'var(--pc-danger-border)',
+                      }
+                    : {
+                        color: 'var(--pc-safe)',
+                        backgroundColor: 'var(--pc-safe-bg)',
+                        borderColor: 'var(--pc-safe-border)',
+                      }
+                }
               >
                 {(envSummary?.missingPathCount ?? 0) > 0 ? '建议清理' : '全部有效'}
-              </span>
+              </Tag>
             </div>
 
             <div className="rounded-2xl pc-card p-4 flex items-center justify-between">
@@ -206,13 +445,25 @@ export function EnvPathPanel() {
                   {envSummary?.duplicatePathCount ?? 0}
                 </div>
               </div>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                  (envSummary?.duplicatePathCount ?? 0) > 0 ? 'pc-badge-caution' : 'pc-badge-safe'
-                }`}
+              <Tag
+                variant="outlined"
+                className="m-0 rounded-full text-xs font-medium px-2.5"
+                style={
+                  (envSummary?.duplicatePathCount ?? 0) > 0
+                    ? {
+                        color: 'var(--pc-caution)',
+                        backgroundColor: 'var(--pc-caution-bg)',
+                        borderColor: 'var(--pc-caution-border)',
+                      }
+                    : {
+                        color: 'var(--pc-safe)',
+                        backgroundColor: 'var(--pc-safe-bg)',
+                        borderColor: 'var(--pc-safe-border)',
+                      }
+                }
               >
                 {(envSummary?.duplicatePathCount ?? 0) > 0 ? '存在重复' : '无重复'}
-              </span>
+              </Tag>
             </div>
           </div>
 
@@ -226,116 +477,25 @@ export function EnvPathPanel() {
               </label>
             }
           >
-            {filteredPaths.length === 0 ? (
-              <div className="py-8 text-center text-[13px] pc-text-muted">
-                {loadingEnv
-                  ? '正在读取并体检 PATH...'
-                  : onlyIssues
-                    ? '恭喜！当前没有失效或重复的 PATH 目录'
-                    : '未匹配到 PATH 条目'}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
-                  <thead>
-                    <tr className="border-b pc-divider text-xs pc-text-muted">
-                      <th scope="col" className="py-2 pr-3 font-medium w-10">
-                        #
-                      </th>
-                      <th scope="col" className="py-2 pr-3 font-medium w-20">
-                        作用域
-                      </th>
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        目录路径
-                      </th>
-                      <th scope="col" className="py-2 pr-3 font-medium w-32">
-                        体检状态
-                      </th>
-                      <th scope="col" className="py-2 text-right font-medium w-28">
-                        操作
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y pc-divider">
-                    {filteredPaths.map((entry) => {
-                      const rowKey = `path-${entry.index}`;
-                      const showExpanded =
-                        entry.expandedValue.toLowerCase() !== entry.rawValue.toLowerCase();
-                      return (
-                        <tr key={rowKey} className="pc-row-hover">
-                          <td className="py-2.5 pr-3 font-mono text-xs pc-text-muted tabular align-top">
-                            {entry.index}
-                          </td>
-                          <td className="py-2.5 pr-3 align-top">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-xs ${
-                                entry.scope === 'system' ? 'pc-badge-info' : 'pc-badge-brand'
-                              }`}
-                            >
-                              {entry.scope === 'system' ? '系统' : '用户'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3 align-top">
-                            <div className="font-mono break-all leading-snug">{entry.rawValue}</div>
-                            {showExpanded && (
-                              <div className="text-xs pc-text-muted font-mono break-all mt-0.5">
-                                → {entry.expandedValue}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3 align-top">
-                            {entry.status === 'missing' ? (
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium pc-badge-danger whitespace-nowrap">
-                                目录不存在
-                              </span>
-                            ) : entry.status === 'duplicate' ? (
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium pc-badge-caution whitespace-nowrap">
-                                重复
-                                {entry.duplicateOfScope
-                                  ? ` (${entry.duplicateOfScope === 'system' ? '同系统' : '同用户'})`
-                                  : ''}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium pc-badge-safe whitespace-nowrap">
-                                有效
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 text-right align-top whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                aria-label="复制路径"
-                                onClick={() =>
-                                  handleCopy(entry.expandedValue, 'PATH 路径', rowKey)
-                                }
-                                className="pc-btn-ghost p-1.5 rounded-lg"
-                              >
-                                {copiedKey === rowKey ? (
-                                  <Check className="w-3.5 h-3.5" style={{ color: 'var(--pc-safe)' }} />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              {entry.exists && (
-                                <button
-                                  type="button"
-                                  aria-label="在资源管理器中打开"
-                                  onClick={() => handleRevealDir(entry.expandedValue)}
-                                  className="pc-btn-ghost p-1.5 rounded-lg"
-                                >
-                                  <FolderOpen className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <Table<PathEntryItem>
+              rowKey={(entry) => `path-${entry.index}`}
+              size="small"
+              loading={loadingEnv}
+              columns={pathColumns}
+              dataSource={filteredPaths}
+              pagination={false}
+              scroll={{ x: 640 }}
+              locale={{
+                emptyText: (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      onlyIssues ? '恭喜！当前没有失效或重复的 PATH 目录' : '未匹配到 PATH 条目'
+                    }
+                  />
+                ),
+              }}
+            />
           </SectionCard>
         </>
       ) : (
@@ -349,83 +509,20 @@ export function EnvPathPanel() {
           }
           subtitle={`共匹配 ${filteredVars.length} 项；保留原始未展开写法并自动检测 %VAR% 展开值`}
         >
-          {filteredVars.length === 0 ? (
-            <div className="py-8 text-center text-[13px] pc-text-muted">
-              {loadingEnv ? '正在读取注册表环境变量...' : '未匹配到环境变量'}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
-                <thead>
-                  <tr className="border-b pc-divider text-xs pc-text-muted">
-                    <th scope="col" className="py-2 pr-3 font-medium w-48">
-                      变量名
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium w-20">
-                      作用域
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      变量值
-                    </th>
-                    <th scope="col" className="py-2 text-right font-medium w-16">
-                      复制
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y pc-divider">
-                  {filteredVars.map((v) => {
-                    const rowKey = `${v.scope}-${v.name}`;
-                    const isLong = v.rawValue.length > 140;
-                    const isExpanded = expandedVarKeys.has(rowKey);
-                    const displayed =
-                      isLong && !isExpanded ? `${v.rawValue.slice(0, 140)}…` : v.rawValue;
-                    return (
-                      <tr key={rowKey} className="pc-row-hover">
-                        <td className="py-2.5 pr-3 font-mono font-semibold align-top break-all">
-                          {v.name}
-                        </td>
-                        <td className="py-2.5 pr-3 align-top">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs ${
-                              v.scope === 'system' ? 'pc-badge-info' : 'pc-badge-brand'
-                            }`}
-                          >
-                            {v.scope === 'system' ? '系统' : '用户'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-3 align-top">
-                          <div className="font-mono break-all leading-snug">{displayed}</div>
-                          {isLong && (
-                            <button
-                              type="button"
-                              onClick={() => toggleExpandVar(rowKey)}
-                              className="pc-link text-xs hover:underline mt-1"
-                            >
-                              {isExpanded ? '收起完整值' : `展开全部 (${v.rawValue.length} 字符)`}
-                            </button>
-                          )}
-                        </td>
-                        <td className="py-2.5 text-right align-top">
-                          <button
-                            type="button"
-                            aria-label={`复制 ${v.name}`}
-                            onClick={() => handleCopy(v.rawValue, v.name, rowKey)}
-                            className="pc-btn-ghost p-1.5 rounded-lg"
-                          >
-                            {copiedKey === rowKey ? (
-                              <Check className="w-3.5 h-3.5" style={{ color: 'var(--pc-safe)' }} />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <Table<EnvVarItem>
+            rowKey={(v) => `${v.scope}-${v.name}`}
+            size="small"
+            loading={loadingEnv}
+            columns={varColumns}
+            dataSource={filteredVars}
+            pagination={false}
+            scroll={{ x: 640 }}
+            locale={{
+              emptyText: (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未匹配到环境变量" />
+              ),
+            }}
+          />
         </SectionCard>
       )}
     </div>

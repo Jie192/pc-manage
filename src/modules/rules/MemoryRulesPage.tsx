@@ -1,9 +1,29 @@
-import { useEffect, useState } from 'react';
-import { BellRing, Plus, Trash2 } from 'lucide-react';
-import { AppleSwitch, SectionCard } from '@/components/ui/Primitives';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AutoComplete,
+  Button,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  Popconfirm,
+  Select,
+  Space,
+  Tag,
+} from 'antd';
+import {
+  BellOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  HistoryOutlined,
+  PlusOutlined,
+  RightOutlined,
+} from '@ant-design/icons';
+import { AppleSwitch } from '@/components/ui/Primitives';
 import { TermHelp } from '@/components/ui/InfoTooltip';
 import { GLOSSARY } from '@/constants/glossary';
 import { useAppStore } from '@/stores/useAppStore';
+import { useMemoryStore } from '@/modules/memory/useMemoryStore';
 import { formatIpcError, ipcInvoke, isTauriRuntime } from '@/services/ipc';
 import { formatBytes, formatIsoTime } from '@/utils/format';
 import type { MemoryRuleRecord } from '@/types';
@@ -14,29 +34,75 @@ const ACTION_LABELS: Record<string, string> = {
   notify_and_trim: '通知并自动修剪工作集',
 };
 
-export function MemoryRulesPage() {
+interface RuleFormValues {
+  name?: string;
+  targetType: 'process' | 'global';
+  targetProcess?: string;
+  thresholdMb?: number;
+  thresholdPercent?: number;
+  sustainSeconds: number;
+  cooldownMinutes: number;
+  action: 'notify_and_trim' | 'notify' | 'trim';
+}
+
+const DEFAULT_FORM_VALUES: RuleFormValues = {
+  name: '',
+  targetType: 'process',
+  targetProcess: 'Code.exe',
+  thresholdMb: 4096,
+  thresholdPercent: 85,
+  sustainSeconds: 30,
+  cooldownMinutes: 10,
+  action: 'notify_and_trim',
+};
+
+export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
   const pushToast = useAppStore((s) => s.pushToast);
-  const auditLogs = useAppStore((s) => s.auditLogs);
-  const refreshAuditLogs = useAppStore((s) => s.refreshAuditLogs);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const snapshot = useMemoryStore((s) => s.snapshot);
+  const refreshEnabledRuleCount = useMemoryStore((s) => s.refreshEnabledRuleCount);
+
+  const runningProcessOptions = useMemo(() => {
+    const apps = snapshot?.apps ?? [];
+    const seen = new Set<string>();
+    return apps
+      .filter((a) => !a.isProtected && a.exeName)
+      .sort((a, b) => b.privateWorkingSet - a.privateWorkingSet)
+      .filter((a) => {
+        const key = a.exeName.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((a) => ({
+        value: a.exeName,
+        label: (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-medium">
+              {a.displayName}{' '}
+              <span className="font-mono pc-text-muted">({a.exeName})</span>
+            </span>
+            <span className="font-mono pc-text-muted shrink-0 tabular">
+              {formatBytes(a.privateWorkingSet, 0)}
+            </span>
+          </div>
+        ),
+      }));
+  }, [snapshot?.apps]);
 
   const [rules, setRules] = useState<MemoryRuleRecord[]>([]);
   const [showForm, setShowForm] = useState(false);
-
-  // New rule form fields
-  const [name, setName] = useState('');
-  const [targetType, setTargetType] = useState<'process' | 'global'>('process');
-  const [targetProcess, setTargetProcess] = useState('Code.exe');
-  const [thresholdMb, setThresholdMb] = useState(4096);
-  const [thresholdPercent, setThresholdPercent] = useState(85);
-  const [sustainSeconds, setSustainSeconds] = useState(30);
-  const [cooldownMinutes, setCooldownMinutes] = useState(10);
-  const [action, setAction] = useState<'notify_and_trim' | 'notify' | 'trim'>('notify_and_trim');
+  const [editingRule, setEditingRule] = useState<MemoryRuleRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm<RuleFormValues>();
+  const targetType = Form.useWatch('targetType', form) ?? 'process';
 
   const loadRules = async () => {
     if (!isTauriRuntime()) return;
     try {
       const list = await ipcInvoke<MemoryRuleRecord[]>('list_memory_rules');
       setRules(list);
+      useMemoryStore.setState({ enabledRuleCount: list.filter((r) => r.enabled).length });
     } catch (err) {
       pushToast(formatIpcError(err), 'danger');
     }
@@ -44,39 +110,85 @@ export function MemoryRulesPage() {
 
   useEffect(() => {
     loadRules();
-    refreshAuditLogs(30);
   }, []);
 
-  const handleSaveNewRule = async () => {
-    const safeCooldown = Math.max(5, cooldownMinutes) * 60;
-    const safeSustain = Math.max(5, sustainSeconds);
+  const handleOpenCreate = () => {
+    if (showForm && !editingRule) {
+      setShowForm(false);
+      return;
+    }
+    setEditingRule(null);
+    form.setFieldsValue(DEFAULT_FORM_VALUES);
+    setShowForm(true);
+  };
+
+  const handleOpenEdit = (rule: MemoryRuleRecord) => {
+    setEditingRule(rule);
+    form.setFieldsValue({
+      name: rule.name,
+      targetType: rule.targetType === 'global' ? 'global' : 'process',
+      targetProcess: rule.targetProcess ?? '',
+      thresholdMb: rule.thresholdMb ?? 4096,
+      thresholdPercent: rule.thresholdPercent ?? 85,
+      sustainSeconds: Math.max(5, rule.sustainSeconds),
+      cooldownMinutes: Math.max(5, Math.round(rule.cooldownSeconds / 60)),
+      action:
+        rule.action === 'notify' || rule.action === 'trim' || rule.action === 'notify_and_trim'
+          ? rule.action
+          : 'notify_and_trim',
+    });
+    setShowForm(true);
+  };
+
+  const handleCloseForm = () => {
+    setShowForm(false);
+    setEditingRule(null);
+    form.resetFields();
+  };
+
+  const handleSaveRule = async (values: RuleFormValues) => {
+    const safeCooldown = Math.max(5, Number(values.cooldownMinutes) || 5) * 60;
+    const safeSustain = Math.max(5, Number(values.sustainSeconds) || 15);
+    const trimmedName = values.name?.trim() ?? '';
+    const trimmedProc = values.targetProcess?.trim() ?? '';
+    const thPct = Math.min(98, Math.max(50, Number(values.thresholdPercent) || 85));
+    const thMb = Math.max(256, Number(values.thresholdMb) || 4096);
+
     const rule: MemoryRuleRecord = {
-      id: '',
+      id: editingRule?.id ?? '',
       name:
-        name.trim() ||
-        (targetType === 'global'
-          ? `全局内存 ≥ ${thresholdPercent}% 规则`
-          : `${targetProcess.trim() || '应用'} 内存管控`),
-      enabled: true,
-      targetType,
-      targetProcess: targetType === 'process' ? targetProcess.trim() : null,
-      thresholdMb: targetType === 'process' ? Math.max(256, thresholdMb) : null,
-      thresholdPercent: targetType === 'global' ? Math.min(98, Math.max(50, thresholdPercent)) : null,
+        trimmedName ||
+        (values.targetType === 'global'
+          ? `全局内存 ≥ ${thPct}% 规则`
+          : `${trimmedProc || '应用'} 内存管控`),
+      enabled: editingRule ? editingRule.enabled : true,
+      targetType: values.targetType,
+      targetProcess: values.targetType === 'process' ? trimmedProc : null,
+      thresholdMb: values.targetType === 'process' ? thMb : null,
+      thresholdPercent: values.targetType === 'global' ? thPct : null,
       sustainSeconds: safeSustain,
-      action,
+      action: values.action,
       cooldownSeconds: safeCooldown,
-      lastTriggeredAt: null,
-      lastResult: null,
+      lastTriggeredAt: editingRule?.lastTriggeredAt ?? null,
+      lastResult: editingRule?.lastResult ?? null,
     };
 
+    setSaving(true);
     try {
       await ipcInvoke<MemoryRuleRecord>('save_memory_rule', { rule });
-      setShowForm(false);
-      setName('');
-      pushToast(`规则「${rule.name}」已保存并生效（冷却保护 ${Math.round(safeCooldown / 60)} 分钟）`, 'safe');
-      loadRules();
+      handleCloseForm();
+      pushToast(
+        editingRule
+          ? `规则「${rule.name}」已更新`
+          : `规则「${rule.name}」已保存并生效（冷却保护 ${Math.round(safeCooldown / 60)} 分钟）`,
+        'safe'
+      );
+      await loadRules();
+      refreshEnabledRuleCount();
     } catch (err) {
       pushToast(formatIpcError(err), 'danger');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -92,6 +204,9 @@ export function MemoryRulesPage() {
   const handleDeleteRule = async (id: string) => {
     try {
       await ipcInvoke('delete_memory_rule', { id });
+      if (editingRule?.id === id) {
+        handleCloseForm();
+      }
       pushToast('规则已删除', 'brand');
       loadRules();
     } catch (err) {
@@ -101,244 +216,245 @@ export function MemoryRulesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="pc-page-title">内存告警与自动化管控规则</h1>
-          <p className="text-[13px] pc-text-sec mt-0.5 flex items-center flex-wrap gap-x-1">
-            <span>复用 1Hz 后台采样流 · 强制持续超标判定</span>
-            <TermHelp content={GLOSSARY.ruleSustain} label="持续超标时长" placement="bottom" />
-            <span>与 ≥ 5 分钟冷却保护</span>
-            <TermHelp content={GLOSSARY.ruleCooldown} label="冷却保护时间" placement="bottom" />
-            <span>，杜绝频繁修剪卡顿</span>
-          </p>
+      {!embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="pc-page-title">内存告警与自动化管控规则</h1>
+            <p className="text-[13px] pc-text-sec mt-0.5 flex items-center flex-wrap gap-x-1">
+              <span>复用 1Hz 后台采样流 · 强制持续超标判定</span>
+              <TermHelp content={GLOSSARY.ruleSustain} label="持续超标时长" placement="bottom" />
+              <span>与 ≥ 5 分钟冷却保护</span>
+              <TermHelp content={GLOSSARY.ruleCooldown} label="冷却保护时间" placement="bottom" />
+              <span>，杜绝频繁修剪卡顿</span>
+            </p>
+          </div>
+          <Button
+            type={showForm && !editingRule ? 'default' : 'primary'}
+            icon={<PlusOutlined />}
+            onClick={handleOpenCreate}
+          >
+            {showForm && !editingRule ? '收起表单' : '新建管控规则'}
+          </Button>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className={`px-4 py-2 rounded-lg text-[13px] flex items-center gap-1.5 ${
-            showForm ? 'pc-btn-ghost' : 'pc-btn-primary'
-          }`}
-        >
-          <Plus className="w-4 h-4" />
-          {showForm ? '收起表单' : '新建管控规则'}
-        </button>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-[13px] pc-text-sec tabular">
+            已配置 {rules.length} 条规则，其中 {rules.filter((r) => r.enabled).length} 条生效中
+          </span>
+          <Space size={8}>
+            <Button
+              icon={<HistoryOutlined />}
+              onClick={() => openSettingsTab('audit')}
+            >
+              查看审计日志
+            </Button>
+            <Button
+              type={showForm && !editingRule ? 'default' : 'primary'}
+              icon={<PlusOutlined />}
+              onClick={handleOpenCreate}
+            >
+              {showForm && !editingRule ? '收起表单' : '新建管控规则'}
+            </Button>
+          </Space>
+        </div>
+      )}
 
-      {/* Inline Rule Builder */}
+      {/* Inline Rule Builder / Editor */}
       {showForm && (
         <div
-          className="rounded-xl pc-card p-4 space-y-3 text-xs"
+          className="rounded-2xl pc-card p-5 space-y-4"
           style={{ borderColor: 'var(--pc-brand-soft-border)' }}
         >
           <div className="font-semibold text-sm flex items-center gap-2">
-            <BellRing className="w-4 h-4" style={{ color: 'var(--pc-brand)' }} />
-            创建新自动化规则
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <label className="space-y-1 block">
-              <span className="pc-text-sec">规则名称（可选）</span>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="例如：VS Code 自动瘦身"
-                className="w-full px-2.5 py-1.5 rounded-lg pc-elevated outline-none"
-              />
-            </label>
-
-            <label className="space-y-1 block">
-              <span className="pc-text-sec">监控范围</span>
-              <select
-                value={targetType}
-                onChange={(e) => setTargetType(e.target.value as 'process' | 'global')}
-                className="w-full px-2.5 py-1.5 rounded-lg pc-elevated outline-none"
-              >
-                <option value="process">指定软件进程 (.exe)</option>
-                <option value="global">全系统物理内存占比 (%)</option>
-              </select>
-            </label>
-
-            {targetType === 'process' ? (
-              <label className="space-y-1 block">
-                <span className="pc-text-sec">目标进程名</span>
-                <input
-                  type="text"
-                  value={targetProcess}
-                  onChange={(e) => setTargetProcess(e.target.value)}
-                  placeholder="如 chrome.exe / Code.exe / WeChat.exe"
-                  className="w-full px-2.5 py-1.5 rounded-lg pc-elevated font-mono outline-none"
-                />
-              </label>
-            ) : (
-              <label className="space-y-1 block">
-                <span className="pc-text-sec">全局内存阈值 (%)</span>
-                <input
-                  type="number"
-                  min={50}
-                  max={98}
-                  value={thresholdPercent}
-                  onChange={(e) => setThresholdPercent(Number(e.target.value) || 85)}
-                  className="w-full px-2.5 py-1.5 rounded-lg pc-elevated font-mono outline-none"
-                />
-              </label>
-            )}
-
-            {targetType === 'process' && (
-              <label className="space-y-1 block">
-                <span className="pc-text-sec">软件内存阈值 (MB)</span>
-                <input
-                  type="number"
-                  min={256}
-                  step={256}
-                  value={thresholdMb}
-                  onChange={(e) => setThresholdMb(Number(e.target.value) || 2048)}
-                  className="w-full px-2.5 py-1.5 rounded-lg pc-elevated font-mono outline-none"
-                />
-              </label>
-            )}
-
-            <label className="space-y-1 block">
-              <span className="pc-text-sec">持续超标时长 (秒, ≥5)</span>
-              <input
-                type="number"
-                min={5}
-                value={sustainSeconds}
-                onChange={(e) => setSustainSeconds(Math.max(5, Number(e.target.value) || 15))}
-                className="w-full px-2.5 py-1.5 rounded-lg pc-elevated font-mono outline-none"
-              />
-            </label>
-
-            <label className="space-y-1 block">
-              <span className="pc-text-sec">触发后动作</span>
-              <select
-                value={action}
-                onChange={(e) => setAction(e.target.value as 'notify_and_trim' | 'notify' | 'trim')}
-                className="w-full px-2.5 py-1.5 rounded-lg pc-elevated outline-none"
-              >
-                <option value="notify_and_trim">通知并自动修剪工作集</option>
-                <option value="notify">仅弹出 Windows 桌面通知</option>
-                <option value="trim">静默自动修剪工作集</option>
-              </select>
-            </label>
-
-            <label className="space-y-1 block">
-              <span className="pc-text-sec">冷却保护时间 (分钟, 强制 ≥5)</span>
-              <input
-                type="number"
-                min={5}
-                value={cooldownMinutes}
-                onChange={(e) => setCooldownMinutes(Math.max(5, Number(e.target.value) || 5))}
-                className="w-full px-2.5 py-1.5 rounded-lg pc-elevated font-mono outline-none"
-              />
-            </label>
+            <BellOutlined style={{ color: 'var(--pc-brand)' }} />
+            <span>{editingRule ? `编辑规则：${editingRule.name}` : '创建新自动化规则'}</span>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t pc-divider">
-            <button type="button" onClick={() => setShowForm(false)} className="px-3 py-1.5 rounded-lg pc-btn-ghost">
-              取消
-            </button>
-            <button type="button" onClick={handleSaveNewRule} className="px-3.5 py-1.5 rounded-lg pc-btn-primary">
-              保存并启用
-            </button>
-          </div>
+          <Form<RuleFormValues>
+            form={form}
+            layout="vertical"
+            initialValues={DEFAULT_FORM_VALUES}
+            onFinish={handleSaveRule}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4">
+              <Form.Item name="name" label="规则名称（可选）" className="mb-3">
+                <Input placeholder="例如：VS Code 自动瘦身" allowClear />
+              </Form.Item>
+
+              <Form.Item name="targetType" label="监控范围" className="mb-3">
+                <Select
+                  options={[
+                    { value: 'process', label: '指定软件进程 (.exe)' },
+                    { value: 'global', label: '全系统物理内存占比 (%)' },
+                  ]}
+                />
+              </Form.Item>
+
+              {targetType === 'process' ? (
+                <Form.Item
+                  name="targetProcess"
+                  label="目标进程名（可从运行中应用选择）"
+                  rules={[{ required: true, message: '请选择或输入目标进程名（如 chrome.exe）' }]}
+                  className="mb-3"
+                >
+                  <AutoComplete
+                    options={runningProcessOptions}
+                    filterOption={(inputVal, option) =>
+                      String(option?.value ?? '')
+                        .toLowerCase()
+                        .includes(inputVal.trim().toLowerCase())
+                    }
+                    placeholder="选择运行中软件，或手输如 chrome.exe / Code.exe"
+                    className="font-mono w-full"
+                    allowClear
+                  />
+                </Form.Item>
+              ) : (
+                <Form.Item name="thresholdPercent" label="全局内存阈值 (%)" className="mb-3">
+                  <InputNumber min={50} max={98} suffix="%" className="w-full font-mono" />
+                </Form.Item>
+              )}
+
+              {targetType === 'process' && (
+                <Form.Item name="thresholdMb" label="软件内存阈值 (MB)" className="mb-3">
+                  <InputNumber min={256} step={256} suffix="MB" className="w-full font-mono" />
+                </Form.Item>
+              )}
+
+              <Form.Item name="sustainSeconds" label="持续超标时长 (秒, ≥5)" className="mb-3">
+                <InputNumber min={5} suffix="秒" className="w-full font-mono" />
+              </Form.Item>
+
+              <Form.Item name="action" label="触发后动作" className="mb-3">
+                <Select
+                  options={[
+                    { value: 'notify_and_trim', label: '通知并自动修剪工作集' },
+                    { value: 'notify', label: '仅弹出 Windows 桌面通知' },
+                    { value: 'trim', label: '静默自动修剪工作集' },
+                  ]}
+                />
+              </Form.Item>
+
+              <Form.Item name="cooldownMinutes" label="冷却保护时间 (分钟, 强制 ≥5)" className="mb-3">
+                <InputNumber min={5} suffix="分钟" className="w-full font-mono" />
+              </Form.Item>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t pc-divider">
+              <Space>
+                <Button onClick={handleCloseForm}>取消</Button>
+                <Button type="primary" htmlType="submit" loading={saving}>
+                  {editingRule ? '保存修改' : '保存并启用'}
+                </Button>
+              </Space>
+            </div>
+          </Form>
         </div>
       )}
 
       {/* Rules Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {rules.map((r) => (
-          <div key={r.id} className="rounded-2xl pc-card p-5 space-y-3 text-[13px]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-semibold text-[15px]">{r.name}</div>
-              <div className="flex items-center gap-3">
-                <div className="inline-flex items-center gap-2">
+      {rules.length === 0 ? (
+        <div className="rounded-2xl pc-card p-8">
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="暂未配置自动化内存规则，点击右上角「新建管控规则」添加"
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {rules.map((r) => (
+            <div key={r.id} className="rounded-2xl pc-card p-5 space-y-3 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-semibold text-[15px] truncate">{r.name}</div>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <AppleSwitch
                     checked={r.enabled}
                     onChange={() => handleToggleRule(r)}
                     label={`切换规则 ${r.name}`}
                   />
-                  <span
-                    className="text-xs font-medium min-w-[38px]"
-                    style={{ color: r.enabled ? 'var(--pc-safe)' : 'var(--pc-text-muted)' }}
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={`编辑规则 ${r.name}`}
+                    title="编辑规则"
+                    icon={<EditOutlined />}
+                    onClick={() => handleOpenEdit(r)}
+                  />
+                  <Popconfirm
+                    title={`确定删除规则「${r.name}」？`}
+                    description="删除后该规则将立即停止触发，无法撤销。"
+                    okText="删除"
+                    cancelText="取消"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => handleDeleteRule(r.id)}
                   >
-                    {r.enabled ? '已启用' : '已暂停'}
+                    <Button
+                      type="text"
+                      size="small"
+                      danger
+                      aria-label={`删除规则 ${r.name}`}
+                      title="删除规则"
+                      icon={<DeleteOutlined />}
+                    />
+                  </Popconfirm>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pc-text-sec">
+                <div>
+                  监控目标：
+                  <span className="font-mono" style={{ color: 'var(--pc-text)' }}>
+                    {r.targetType === 'global' ? '全系统物理内存' : r.targetProcess}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`删除规则 ${r.name}`}
-                  title="删除规则"
-                  onClick={() => handleDeleteRule(r.id)}
-                  className="p-1.5 rounded-lg pc-text-muted hover:text-[var(--pc-danger)] hover:bg-[var(--pc-bg-hover)]"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div>
+                  触发条件：
+                  <span style={{ color: 'var(--pc-text)' }}>
+                    {r.targetType === 'global'
+                      ? `占用 ≥ ${r.thresholdPercent ?? 85}%`
+                      : `私有工作集 ≥ ${(r.thresholdMb ?? 4096).toLocaleString()} MB`}{' '}
+                    持续 {r.sustainSeconds} 秒
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Tag
+                    variant="outlined"
+                    className="m-0 rounded-md text-xs"
+                    style={{
+                      color: 'var(--pc-brand-text)',
+                      backgroundColor: 'var(--pc-brand-soft-bg)',
+                      borderColor: 'var(--pc-brand-soft-border)',
+                    }}
+                  >
+                    {ACTION_LABELS[r.action] ?? r.action}
+                  </Tag>
+                  <span className="pc-text-muted tabular">
+                    冷却 {Math.round(r.cooldownSeconds / 60)} 分钟
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-1.5 pc-text-sec">
-              <div>
-                监控目标：
-                <span className="font-mono" style={{ color: 'var(--pc-text)' }}>
-                  {r.targetType === 'global' ? '全系统物理内存' : r.targetProcess}
-                </span>
-              </div>
-              <div>
-                触发条件：
-                <span style={{ color: 'var(--pc-text)' }}>
-                  {r.targetType === 'global'
-                    ? `占用 ≥ ${r.thresholdPercent ?? 85}%`
-                    : `私有工作集 ≥ ${(r.thresholdMb ?? 4096).toLocaleString()} MB`}{' '}
-                  持续 {r.sustainSeconds} 秒
-                </span>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 rounded-md pc-badge-brand text-xs">
-                  {ACTION_LABELS[r.action] ?? r.action}
-                </span>
-                <span className="pc-text-muted tabular">
-                  冷却 {Math.round(r.cooldownSeconds / 60)} 分钟
-                </span>
+              <div className="pt-2.5 border-t pc-divider pc-text-muted flex justify-between gap-2 text-xs">
+                <span className="truncate">最近记录：{r.lastResult || '尚未触发'}</span>
+                <span className="font-mono shrink-0">{formatIsoTime(r.lastTriggeredAt)}</span>
               </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            <div className="pt-2.5 border-t pc-divider pc-text-muted flex justify-between gap-2 text-xs">
-              <span className="truncate">
-                最近记录：{r.lastResult || '尚未触发'}
-              </span>
-              <span className="font-mono shrink-0">{formatIsoTime(r.lastTriggeredAt)}</span>
-            </div>
-          </div>
-        ))}
+      {/* Subtle footer bridge to global Audit Log */}
+      <div className="rounded-xl pc-elevated px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs pc-text-sec">
+        <span>规则触发、清理释放与网络运维记录已统一归档至「设置与安全 → 审计日志」。</span>
+        <button
+          type="button"
+          onClick={() => openSettingsTab('audit')}
+          className="pc-link hover:underline font-medium inline-flex items-center gap-1 shrink-0"
+        >
+          <span>打开全局审计日志</span>
+          <RightOutlined className="text-[10px]" />
+        </button>
       </div>
-
-      {/* Audit Log */}
-      <SectionCard title="最近清理与内存管控审计日志" subtitle="所有清理、修剪与自动规则执行记录均透明留痕">
-        {auditLogs.length === 0 ? (
-          <div className="py-6 text-center text-[13px] pc-text-muted">暂无操作日志</div>
-        ) : (
-          <div className="divide-y pc-divider text-[13px] max-h-72 overflow-y-auto">
-            {auditLogs.map((log) => (
-              <div key={log.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="px-2 py-0.5 rounded-md pc-elevated pc-text-sec text-xs shrink-0">
-                    {log.category}
-                  </span>
-                  <span className="truncate">{log.detail}</span>
-                  {log.freedBytes > 0 && (
-                    <span className="font-mono tabular font-medium shrink-0" style={{ color: 'var(--pc-safe)' }}>
-                      释放 {formatBytes(log.freedBytes)}
-                    </span>
-                  )}
-                </div>
-                <span className="font-mono pc-text-muted tabular text-xs shrink-0">
-                  {formatIsoTime(log.createdAt)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </SectionCard>
     </div>
   );
 }

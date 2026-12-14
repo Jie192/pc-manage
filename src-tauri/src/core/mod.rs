@@ -1,8 +1,11 @@
+pub mod autostart;
 pub mod cleaner;
 pub mod dedup;
+pub mod dialog;
 pub mod disk;
 pub mod elevation;
 pub mod memory;
+pub mod network_monitor;
 pub mod process;
 pub mod rules;
 pub mod toolbox;

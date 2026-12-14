@@ -1,5 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { File, Folder, Layers, Lock } from 'lucide-react';
+import { Empty } from 'antd';
+import {
+  AppstoreOutlined,
+  FileOutlined,
+  FolderOutlined,
+  LockOutlined,
+} from '@ant-design/icons';
 import {
   computeSquarifiedLayout,
   prepareTreemapNodes,
@@ -63,8 +69,11 @@ export function TreemapView({
 
   if (nodes.length === 0) {
     return (
-      <div className="h-[380px] rounded-xl pc-elevated flex items-center justify-center text-xs pc-text-muted">
-        当前目录下暂无可统计的本地空间占用
+      <div className="h-[380px] rounded-xl pc-elevated flex items-center justify-center">
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="当前目录下暂无可统计的本地空间占用"
+        />
       </div>
     );
   }
@@ -184,19 +193,19 @@ export function TreemapView({
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {node.isOther ? (
-                      <Layers className="w-3.5 h-3.5 shrink-0 pc-text-muted" />
+                      <AppstoreOutlined className="text-[13px] shrink-0 pc-text-muted" />
                     ) : node.isDir ? (
-                      <Folder
-                        className="w-3.5 h-3.5 shrink-0"
+                      <FolderOutlined
+                        className="text-[13px] shrink-0"
                         style={{ color: node.color }}
                       />
                     ) : (
-                      <File className="w-3.5 h-3.5 shrink-0 pc-text-muted" />
+                      <FileOutlined className="text-[13px] shrink-0 pc-text-muted" />
                     )}
                     <span className="text-xs font-semibold truncate">{node.name}</span>
                     {node.item?.isProtected && (
-                      <Lock
-                        className="w-3 h-3 shrink-0"
+                      <LockOutlined
+                        className="text-[12px] shrink-0"
                         style={{ color: 'var(--pc-danger)' }}
                       />
                     )}

@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Cpu, ExternalLink, Monitor, RefreshCw } from 'lucide-react';
+import { Button, Descriptions, Empty, Space, Spin } from 'antd';
+import {
+  CheckOutlined,
+  CopyOutlined,
+  DesktopOutlined,
+  ExportOutlined,
+  LaptopOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
 import { SectionCard } from '@/components/ui/Primitives';
 import { useToolboxStore } from '@/modules/toolbox/useToolboxStore';
 import { useAppStore } from '@/stores/useAppStore';
@@ -132,110 +140,103 @@ export function SystemInfoPanel() {
       ]
     : [];
 
+  const renderDescriptionItems = (
+    items: { key: string; label: string; value: string; mono?: boolean }[]
+  ) =>
+    items.map((item) => ({
+      key: item.key,
+      label: item.label,
+      children: (
+        <button
+          type="button"
+          onClick={() => handleCopyField(item.label, item.value, item.key)}
+          title="点击复制"
+          className={`w-full text-right hover:underline break-all ${
+            item.mono ? 'font-mono tabular' : ''
+          }`}
+        >
+          {item.value}
+          {copiedField === item.key && (
+            <CheckOutlined className="ml-1.5" style={{ color: 'var(--pc-safe)' }} />
+          )}
+        </button>
+      ),
+    }));
+
   return (
     <div className="space-y-5">
       <div className="rounded-2xl pc-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="text-[13px] pc-text-sec">
           原生读取本机 Windows 版本、硬件规格与开机运行时长，点击任意字段可快速复制。
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={loadingSys}
+        <Space wrap size={8}>
+          <Button
+            loading={loadingSys}
+            icon={<ReloadOutlined />}
             onClick={() => loadSysSummary()}
-            className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingSys ? 'animate-spin' : ''}`} />
             刷新
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenAbout}
-            className="px-3 py-1.5 rounded-lg text-[13px] pc-btn-ghost inline-flex items-center gap-1.5"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
+          </Button>
+          <Button icon={<ExportOutlined />} onClick={handleOpenAbout}>
             Windows 关于
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            type="primary"
             disabled={!sysSummary}
+            icon={copiedReport ? <CheckOutlined /> : <CopyOutlined />}
             onClick={handleCopyReport}
-            className="px-3.5 py-1.5 rounded-lg text-[13px] pc-btn-primary inline-flex items-center gap-1.5"
           >
-            {copiedReport ? <Check className="w-4 h-4" /> : <ClipboardCopy className="w-4 h-4" />}
             {copiedReport ? '已复制报告' : '一键复制配置报告'}
-          </button>
-        </div>
+          </Button>
+        </Space>
       </div>
 
       {!sysSummary ? (
-        <div className="rounded-2xl pc-card p-10 text-center text-[13px] pc-text-muted">
-          {loadingSys ? '正在读取本机系统与硬件摘要...' : '暂无数据，请点击刷新重试'}
+        <div className="rounded-2xl pc-card p-10">
+          {loadingSys ? (
+            <div className="flex flex-col items-center gap-2 text-[13px] pc-text-muted">
+              <Spin />
+              <span>正在读取本机系统与硬件摘要...</span>
+            </div>
+          ) : (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="暂无数据，请点击刷新重试"
+            />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SectionCard
             title="操作系统与运行状态"
-            action={<Monitor className="w-4 h-4 pc-text-muted" />}
+            action={<DesktopOutlined className="pc-text-muted text-[15px]" />}
           >
-            <div className="divide-y pc-divider text-[13px]">
-              {osItems.map((item) => (
-                <div
-                  key={item.key}
-                  className="py-2.5 flex items-start justify-between gap-4 first:pt-0 last:pb-0"
-                >
-                  <span className="pc-text-muted shrink-0">{item.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyField(item.label, item.value, item.key)}
-                    title="点击复制"
-                    className={`text-right hover:underline break-all ${
-                      item.mono ? 'font-mono tabular' : ''
-                    }`}
-                  >
-                    {item.value}
-                    {copiedField === item.key && (
-                      <Check
-                        className="w-3.5 h-3.5 inline-block ml-1.5 -mt-0.5"
-                        style={{ color: 'var(--pc-safe)' }}
-                      />
-                    )}
-                  </button>
-                </div>
-              ))}
-            </div>
+            <Descriptions
+              column={1}
+              size="small"
+              colon={false}
+              items={renderDescriptionItems(osItems)}
+              styles={{
+                label: { color: 'var(--pc-text-muted)', whiteSpace: 'nowrap' },
+                content: { justifyContent: 'flex-end' },
+              }}
+            />
           </SectionCard>
 
           <SectionCard
             title="硬件配置概览"
-            action={<Cpu className="w-4 h-4 pc-text-muted" />}
+            action={<LaptopOutlined className="pc-text-muted text-[15px]" />}
           >
-            <div className="divide-y pc-divider text-[13px]">
-              {hwItems.map((item) => (
-                <div
-                  key={item.key}
-                  className="py-2.5 flex items-start justify-between gap-4 first:pt-0 last:pb-0"
-                >
-                  <span className="pc-text-muted shrink-0">{item.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyField(item.label, item.value, item.key)}
-                    title="点击复制"
-                    className={`text-right hover:underline break-all ${
-                      item.mono ? 'font-mono tabular' : ''
-                    }`}
-                  >
-                    {item.value}
-                    {copiedField === item.key && (
-                      <Check
-                        className="w-3.5 h-3.5 inline-block ml-1.5 -mt-0.5"
-                        style={{ color: 'var(--pc-safe)' }}
-                      />
-                    )}
-                  </button>
-                </div>
-              ))}
-            </div>
+            <Descriptions
+              column={1}
+              size="small"
+              colon={false}
+              items={renderDescriptionItems(hwItems)}
+              styles={{
+                label: { color: 'var(--pc-text-muted)', whiteSpace: 'nowrap' },
+                content: { justifyContent: 'flex-end' },
+              }}
+            />
           </SectionCard>
         </div>
       )}

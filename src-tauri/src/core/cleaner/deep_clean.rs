@@ -114,61 +114,6 @@ pub fn set_hibernation(enabled: bool) -> AppResult<DeepCleanActionResult> {
     })
 }
 
-/// Safely stop wuauserv, clean SoftwareDistribution\Download, and always restart wuauserv.
-pub fn clean_windows_update_cache() -> AppResult<DeepCleanActionResult> {
-    require_admin()?;
-    let wu_dir = wu_download_dir();
-    if is_reparse_or_cloud(&wu_dir) {
-        return Err(AppError::Protected(
-            "SoftwareDistribution\\Download 是符号链接或联接点，已拒绝清理".into(),
-        ));
-    }
-
-    let before = measure_dir(&wu_dir);
-    let net_exe = system32_exe("net.exe");
-
-    let _ = Command::new(&net_exe).args(["stop", "wuauserv"]).output();
-
-    if wu_dir.exists() {
-        if let Ok(rd) = std::fs::read_dir(&wu_dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if is_reparse_or_cloud(&p) {
-                    continue;
-                }
-                let Ok(meta) = std::fs::symlink_metadata(&p) else {
-                    continue;
-                };
-                if meta.is_dir() {
-                    let _ = std::fs::remove_dir_all(&p);
-                } else {
-                    let _ = std::fs::remove_file(&p);
-                }
-            }
-        }
-    }
-
-    // Always restore Windows Update service
-    let restart_ok = Command::new(&net_exe)
-        .args(["start", "wuauserv"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-
-    let after = measure_dir(&wu_dir);
-    let freed = before.saturating_sub(after);
-    Ok(DeepCleanActionResult {
-        action: "clean_windows_update".into(),
-        success: true,
-        freed_bytes: freed,
-        message: if restart_ok {
-            "已安全清理 Windows 更新下载缓存并恢复更新服务".into()
-        } else {
-            "已清理 Windows 更新下载缓存（请确认 Windows Update 服务状态正常）".into()
-        },
-    })
-}
-
 /// Run official DISM component store cleanup (`%SystemRoot%\System32\Dism.exe /Online /Cleanup-Image /StartComponentCleanup`).
 pub fn run_winsxs_cleanup() -> AppResult<DeepCleanActionResult> {
     require_admin()?;

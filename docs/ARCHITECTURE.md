@@ -19,9 +19,9 @@ flowchart TB
   subgraph BE["Rust Backend (Tauri v2 + Tokio + Win32 + SQLite)"]
     Cmds["commands/{disk,cleaner,memory,toolbox}_cmds.rs + lib.rs\n(薄 IPC 适配层)"]
     State["state.rs (AppState 共享状态)"]
-    Core["core/{disk,cleaner,dedup,memory,process,rules,toolbox,elevation}\n(纯业务逻辑，可独立 cargo test)"]
+    Core["core/{disk,cleaner,dedup,memory,network_monitor,process,rules,toolbox,elevation}\n(纯业务逻辑，可独立 cargo test)"]
     DB["storage/mod.rs (SQLite WAL + 版本化迁移)"]
-    BG["1Hz 后台内存采样与规则引擎协程"]
+    BG["1Hz 后台 CPU/内存/网络采样与规则引擎协程"]
   end
 
   Registry --> Shell --> Mods --> Stores --> IPC
@@ -46,21 +46,25 @@ pc-manage/
 │   │   ├── Layout/
 │   │   │   ├── AppShell.tsx       # 整窗圆角壳体、悬浮侧栏岛、滑动水滴导航、主题切换
 │   │   │   └── WindowTitlebar.tsx # 无边框拖拽条、扁平窗口按钮、最大化状态同步
+│   │   ├── providers/
+│   │   │   └── AntdThemeProvider.tsx # StyleProvider(@layer antd) + ConfigProvider + Notification 桥接
 │   │   └── ui/
-│   │       ├── Primitives.tsx     # RiskBadge, ProgressBar, SectionCard, SegmentedTabs, AppleSwitch
-│   │       ├── ConfirmDialog.tsx  # 居中原生 <dialog> 二次确认弹窗
-│   │       ├── ToastRegion.tsx    # 右下角通知队列（首行严格对齐、模态期避让）
-│   │       ├── InfoTooltip.tsx    # 真实宽高测量悬浮提示与名词解释 (?)
-│   │       └── ErrorBoundary.tsx  # 模块级异常隔离，防止单页崩溃白屏
+│   │       ├── Primitives.tsx     # 基于 Ant Design v6 封装的 RiskBadge / ProgressBar / SectionCard / SegmentedTabs / AppleSwitch
+│   │       ├── Sparkline.tsx      # 轻量 SVG 实时趋势迷你折线图（单/双通道面积填充）
+│   │       ├── ConfirmDialog.tsx  # 基于 Antd Modal + Liquid Glass 样式的二次确认弹窗
+│   │       ├── InfoTooltip.tsx    # 基于 Antd Tooltip 的悬浮提示与名词解释 (?)
+│   │       └── ErrorBoundary.tsx  # 模块级异常隔离（Antd Result 兜底），防止单页崩溃白屏
 │   ├── constants/glossary.ts      # Windows 专业术语大白话词典
+│   ├── theme/antdTheme.ts         # 星云靛紫（Indigo Mist）双主题 Ant Design v6 Token 映射
 │   ├── modules/
 │   │   ├── types.ts               # FeatureModule 接口定义
-│   │   ├── registry.ts            # 中央功能注册表（新增模块唯一入口）
-│   │   ├── dashboard/             # 系统健康总览
-│   │   ├── disk/                  # 磁盘分析、TreemapView、useDiskStore
-│   │   ├── cleaner/               # 智能清理、深度清理、BLAKE3 查重、useCleanerStore
-│   │   ├── memory/                # 实时内存监控、MemoryLineChart、useMemoryStore
-│   │   ├── rules/                 # 自动化内存规则与审计日志
+│   │   ├── registry.ts            # 中央功能注册表（5 项一级域导航：总览/内存/存储/工具箱/设置）
+│   │   ├── dashboard/             # 系统总览驾驶舱（VitalsCockpit 四联实时指标、TopResourcesPanel 资源排行与直达管控、StorageDrivesPanel 分区快览、QuickOpsAndActivityRow 运维与审计）及 useNetworkTelemetryStore
+│   │   ├── storage/               # 存储管理主界面（分区全景 + 4 个子功能入口）与 useStorageStore
+│   │   ├── disk/                  # 磁盘分析子页、TreemapView、useDiskStore
+│   │   ├── cleaner/               # 智能清理、深度清理、BLAKE3 查重子页、useCleanerStore
+│   │   ├── memory/                # 内存管理外壳、实时内存监控（虚拟滚动）、MemoryLineChart、useMemoryStore
+│   │   ├── rules/                 # 自动化内存规则与审计日志子页
 │   │   ├── toolbox/               # 实用工具箱（网络与 IP、Hosts 快捷入口、环境变量体检、系统摘要）
 │   │   └── settings/              # 外观设置、保护白名单与权限状态
 │   ├── services/
@@ -83,7 +87,8 @@ pc-manage/
             ├── disk/              # volume.rs / tree_store.rs / attribution.rs / scanner.rs
             ├── cleaner/           # safety.rs / rules.rs / executor.rs / deep_clean.rs
             ├── dedup/mod.rs       # 三阶段 BLAKE3 查重引擎
-            ├── memory/mod.rs      # Win32 物理内存与多进程应用聚合 + 5 分钟趋势追踪
+            ├── memory/mod.rs      # Win32 物理内存、CPU 总/进程差分使用率与多进程应用聚合 + 5 分钟趋势追踪
+            ├── network_monitor/mod.rs # Win32 GetIfTable2 实时网卡上下行速率差分 + 系统代理状态采样
             ├── process/mod.rs     # 工作集修剪、结束进程树、优先级、EcoQoS、自身工作集回收
             ├── rules/mod.rs       # 持续超标 + 冷却保护规则评估器
             ├── toolbox/           # network.rs / hosts.rs / env_vars.rs / sysinfo.rs
@@ -94,7 +99,7 @@ pc-manage/
 
 ## 三、Tauri IPC 契约清单
 
-### 3.1 Invoke 命令（共 37 个）
+### 3.1 Invoke 命令（共 40 个）
 
 | 领域 | 命令名 | 职责说明 |
 |---|---|---|
@@ -125,13 +130,15 @@ pc-manage/
 | | `toggle_process_eco_mode` | 切换 Windows 能效模式（EcoQoS + 优先级联动） |
 | | `list_memory_rules` / `save_memory_rule` / `delete_memory_rule` | 自动化内存规则 CRUD |
 | 实用工具箱 | `get_network_overview` | 枚举本机网卡 IPv4/IPv6、网关、DNS、MAC 及系统代理状态 |
+| | `get_network_telemetry` / `get_network_telemetry_history` | 获取本机网卡 1Hz 实时下载/上传速率、主网卡链路与系统代理状态及最近 60s 历史（纯本地 Win32） |
+| | `disable_system_proxy` | 一键关闭 Windows 系统代理（`ProxyEnable=0`、清除 `AutoConfigURL`、广播 `WM_SETTINGCHANGE`）并写入审计日志 |
 | | `fetch_public_ip` | 按需经 Windows WinHTTP 查询公网 IP 与归属地（绝不自动联网） |
 | | `flush_dns_cache` | 无黑框刷新 Windows DNS 解析缓存并写入审计日志 |
 | | `get_hosts_quick_info` / `open_hosts_file` | 读取 hosts 路径与有效映射数，支持免重启主程序的记事本 UAC 提权编辑 |
 | | `get_env_inspect_summary` / `open_system_env_dialog` | 分离读取 HKCU/HKLM 环境变量、PATH 失效/重复体检与直达原生设置弹窗 |
 | | `get_system_summary` / `open_windows_settings` | 原生采集系统版本/Build、硬件与开机时长，及白名单系统设置直达 |
 
-### 3.2 后端主动推送事件（共 8 个）
+### 3.2 后端主动推送事件（共 9 个）
 
 | 事件名 | 触发时机 | 前端监听位置 |
 |---|---|---|
@@ -141,7 +148,8 @@ pc-manage/
 | `disk:scan_cancelled` | 磁盘扫描已取消 | `src/App.tsx` → `useDiskStore` |
 | `disk:scan_error` | 磁盘扫描出错 | `src/App.tsx` → `useDiskStore` |
 | `cleaner:progress` | 智能清理每批处理实时进度 | `src/App.tsx` → `useCleanerStore` |
-| `memory:snapshot` | 后台 1Hz 实时内存快照 | `src/App.tsx` → `useMemoryStore` + `useAppStore` |
+| `memory:snapshot` | 后台 1Hz 实时内存与 CPU 快照 | `src/App.tsx` → `useMemoryStore` + `useAppStore` |
+| `telemetry:network` | 后台 1Hz 实时网络上下行速率与系统代理状态快照 | `src/App.tsx` → `useNetworkTelemetryStore` |
 | `memory:rule_triggered` | 自动化内存规则命中触发 | `src/App.tsx` → Toast & 审计刷新 |
 
 ---
@@ -167,9 +175,10 @@ pc-manage/
 2. **Windows 10 与 Windows 11 无边框圆角窗口兼容**
    - 在 Windows 10（`build < 22000`）上，`decorations: false` 同时开启 `shadow: true` 会触发 `tao` 在左/右/下保留 7–8px 黑色系统边框；且 Mica 仅 Win11 支持。
    - 解决方案：`tauri.conf.json` 默认 `"decorations": false, "transparent": true, "shadow": false`；`lib.rs` 启动时调用 `window_vibrancy::apply_mica(&window, None)`，**仅在 Win11 成功时**动态开启 `set_shadow(true)` 与 `data-material="mica"`；Win10 自动保持 `shadow: false` + 透明画布 + CSS `16px` 抗锯齿圆角（最大化时切 `0px`），彻底消除黑边且实现外圆内圆协调。
-3. **Tailwind CSS v4 Cascade Layer 纪律**
-   - Tailwind v4 工具类（如 `absolute`、`px-4`）位于 `@layer utilities`，任何未分层的自定义 CSS（如 `.pc-glass { position: relative }`）优先级都会高于工具类导致布局错乱。
-   - 规范：所有 `.pc-*` 组件类统一包在 `@layer components` 中；仅将无障碍强制覆盖（`prefers-reduced-transparency`、`prefers-contrast`、`prefers-reduced-motion`）保留在未分层末尾。
+3. **Tailwind CSS v4 × Ant Design v6 Cascade Layer 纪律**
+   - `tokens.css` 顶部显式声明 `@layer theme, base, antd, components, utilities;` 并配合 `@ant-design/cssinjs` 的 `<StyleProvider layer>` 将 Antd 样式落入 `@layer antd`。
+   - 规范：Tailwind Preflight（`base`）低于 `antd`，防止基础重置破坏组件样式；所有 `.pc-*` 组件类统一包在 `@layer components` 中，Tailwind 工具类在 `utilities` 最高层，可无痛覆盖组件样式；仅无障碍强制降级规则保留在未分层末尾。
+   - 图标体系统一采用 `@ant-design/icons`，通过 `src/theme/antdTheme.ts` 按 `resolvedTheme` 注入具体双主题实色（规避 Antd 色彩派生不解析 CSS `light-dark()` 的问题）。
 4. **Canvas 2D 与 CSS `light-dark()` 兼容**
    - `getComputedStyle()` 返回原始 `"light-dark(...)"` 字符串，直接传入 `CanvasGradient.addColorStop()` 会抛 `SyntaxError` 导致白屏。
    - 规范：Canvas 绘图使用按 `resolvedTheme` 映射的明确色值表，并在 `canvas.width/height` 真正变化时才重设尺寸以防每秒重建 GPU 纹理。

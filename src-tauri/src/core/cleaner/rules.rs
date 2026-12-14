@@ -213,42 +213,8 @@ pub fn scan_clean_candidates(whitelist: &[WhitelistEntry]) -> Vec<CleanCandidate
         requires_admin: false,
     });
 
-    // 3. Browser Static Caches (NEVER touches cookies, bookmarks, logins)
-    if let Some(ref la) = local_app {
-        let browser_caches = collect_existing_paths(
-            vec![
-                la.join(r"Google\Chrome\User Data\Default\Cache\Cache_Data"),
-                la.join(r"Google\Chrome\User Data\Default\Code Cache"),
-                la.join(r"Microsoft\Edge\User Data\Default\Cache\Cache_Data"),
-                la.join(r"Microsoft\Edge\User Data\Default\Code Cache"),
-                la.join(r"BraveSoftware\Brave-Browser\User Data\Default\Cache\Cache_Data"),
-            ],
-            whitelist,
-        );
-        if !browser_caches.is_empty() {
-            let mut size = 0u64;
-            let mut count = 0u64;
-            for d in &browser_caches {
-                let (s, c) = dir_size_and_count(d, 4);
-                size = size.saturating_add(s);
-                count += c;
-            }
-            results.push(CleanCandidate {
-                id: "browser-cache".into(),
-                name: "浏览器静态网页与脚本缓存 (Chrome / Edge)".into(),
-                category: "browser".into(),
-                description: "仅清理静态图片与 JS/CSS 缓存，绝不删除密码、Cookie、书签和登录态。".into(),
-                paths: browser_caches.iter().map(|p| p.to_string_lossy().to_string()).collect(),
-                size_bytes: size,
-                file_count: count,
-                risk_level: "safe".into(),
-                default_checked: true,
-                requires_admin: false,
-            });
-        }
-    }
-
-    // 4. Developer Package Caches (npm / pnpm / pip / cargo / gradle)
+    // 3. Developer Package Caches (npm / pnpm / pip / cargo / gradle)
+    // Note: Intentionally excludes browser User Data directories to guarantee privacy & zero AV false positives.
     let mut dev_caches = Vec::new();
     if let Some(ref la) = local_app {
         dev_caches.push(la.join("npm-cache"));

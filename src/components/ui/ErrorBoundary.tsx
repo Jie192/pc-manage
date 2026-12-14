@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Button, Result } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 
 interface Props {
   resetKey: string;
@@ -33,20 +34,25 @@ export class ModuleErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.error) {
       return (
-        <div className="rounded-xl pc-card p-6 max-w-lg mx-auto mt-10 space-y-3 text-xs">
-          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--pc-danger)' }}>
-            <AlertTriangle className="w-4 h-4" />
-            <span>该功能页面渲染出现异常</span>
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 md:px-6 py-5">
+          <div className="rounded-2xl pc-card max-w-lg mx-auto mt-10 p-2">
+            <Result
+              status="error"
+              title="该功能页面渲染出现异常"
+              subTitle={
+                <span className="font-mono text-xs break-all">{this.state.error.message}</span>
+              }
+              extra={
+                <Button
+                  type="primary"
+                  icon={<ReloadOutlined />}
+                  onClick={() => this.setState({ error: null })}
+                >
+                  重试加载
+                </Button>
+              }
+            />
           </div>
-          <p className="pc-text-sec font-mono break-all">{this.state.error.message}</p>
-          <button
-            type="button"
-            onClick={() => this.setState({ error: null })}
-            className="px-3 py-1.5 rounded-lg pc-btn-primary inline-flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            重试加载
-          </button>
         </div>
       );
     }

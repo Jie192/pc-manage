@@ -11,11 +11,15 @@ export interface AppRuntimeInfo {
   selfPid: number;
   windowMaterial: 'mica' | 'none' | string;
   defaultDedupDir?: string | null;
+  dataDir?: string | null;
+  exePath?: string | null;
+  autostartEnabled?: boolean;
 }
 
 export interface AppSettings {
   themeMode: ThemeMode;
   memorySampleIntervalMs: number;
+  closeToTray: boolean;
 }
 
 export interface WhitelistEntry {
@@ -186,6 +190,14 @@ export interface SystemMemorySnapshot {
   usagePercent: number;
 }
 
+export interface SystemCpuSnapshot {
+  timestampMs: number;
+  usagePercent: number;
+  cpuName: string;
+  physicalCores: number;
+  logicalProcessors: number;
+}
+
 export interface ProcessMemoryItem {
   pid: number;
   parentPid: number;
@@ -194,6 +206,7 @@ export interface ProcessMemoryItem {
   privateWorkingSet: number;
   workingSet: number;
   commitBytes: number;
+  cpuPercent: number;
   priority: string;
   isEcoMode: boolean;
   isProtected: boolean;
@@ -208,6 +221,7 @@ export interface AppMemoryGroup {
   privateWorkingSet: number;
   workingSet: number;
   commitBytes: number;
+  cpuPercent: number;
   trendDelta5m: number;
   priority: string;
   isEcoMode: boolean;
@@ -217,8 +231,20 @@ export interface AppMemoryGroup {
 
 export interface MemorySnapshotPayload {
   system: SystemMemorySnapshot;
+  cpu: SystemCpuSnapshot;
   apps: AppMemoryGroup[];
   selfMemoryBytes: number;
+}
+
+export interface NetworkTelemetrySnapshot {
+  timestampMs: number;
+  rxBytesPerSec: number;
+  txBytesPerSec: number;
+  connected: boolean;
+  primaryAdapterName: string | null;
+  primaryAdapterType: 'wifi' | 'ethernet' | 'tunnel' | 'virtual' | 'other' | 'none' | string;
+  linkSpeedMbps: number | null;
+  proxy: SystemProxyInfo;
 }
 
 export interface TrimResult {

@@ -11,6 +11,10 @@
         var meta = document.querySelector('meta[name="color-scheme"]');
         if (meta && (saved === 'dark' || saved === 'light')) {
           meta.setAttribute('content', saved);
+          document.documentElement.dataset.theme = saved;
+        } else {
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
         }
       } catch (e) {}
     </script>

@@ -97,25 +97,161 @@ fn count_physical_cores(fallback_logical: u32) -> u32 {
     if cores > 0 { cores } else { fallback_logical }
 }
 
+fn is_virtual_or_software_gpu(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    const SKIP_KEYWORDS: &[&str] = &[
+        "microsoft basic render",
+        "microsoft basic display",
+        "orayidd",
+        "sunlogin",
+        "todesk",
+        "parsec virtual",
+        "iddsample",
+        "virtual display",
+        "mirror driver",
+        "rdpdd",
+        "teamviewer",
+        "citrix indirect",
+        "spacedesk",
+    ];
+    SKIP_KEYWORDS.iter().any(|kw| lower.contains(kw))
+}
+
+/// Deduplicate and rank detected GPUs: real hardware GPUs (sorted by VRAM desc, discrete before iGPU)
+/// come first; virtual display drivers are omitted whenever at least one real GPU is present.
+pub fn normalize_gpu_list(mut raw: Vec<(String, u64)>) -> Vec<String> {
+    raw.retain(|(name, _)| !name.trim().is_empty());
+    for (name, _) in &mut raw {
+        *name = name.trim().to_string();
+    }
+
+    let has_real = raw.iter().any(|(name, _)| !is_virtual_or_software_gpu(name));
+    if has_real {
+        raw.retain(|(name, _)| !is_virtual_or_software_gpu(name));
+    }
+
+    // Sort highest dedicated VRAM first (discrete GPUs ahead of integrated GPUs)
+    raw.sort_by(|a, b| b.1.cmp(&a.1));
+
+    let mut out = Vec::new();
+    for (name, _) in raw {
+        if !out.iter().any(|existing: &String| existing.eq_ignore_ascii_case(&name)) {
+            out.push(name);
+        }
+    }
+    out
+}
+
 #[cfg(windows)]
-fn read_gpu_names() -> Vec<String> {
-    use crate::core::toolbox::reg;
-    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+fn read_gpus_via_dxgi() -> Vec<(String, u64)> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
+    };
 
-    const DISPLAY_CLASS: &str =
-        r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002b1e0318}";
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
+        return Vec::new();
+    };
 
-    let mut gpus = Vec::new();
-    for idx in 0..8 {
-        let subkey = format!(r"{}\{:04}", DISPLAY_CLASS, idx);
-        if let Some(desc) = reg::read_string(HKEY_LOCAL_MACHINE, &subkey, "DriverDesc") {
-            let trimmed = desc.trim().to_string();
-            if !trimmed.is_empty() && !gpus.contains(&trimmed) {
-                gpus.push(trimmed);
+    let mut result = Vec::new();
+    let mut idx = 0u32;
+    while let Ok(adapter) = unsafe { factory.EnumAdapters1(idx) } {
+        idx += 1;
+        if let Ok(desc) = unsafe { adapter.GetDesc1() } {
+            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0 {
+                continue;
+            }
+            let end = desc
+                .Description
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(desc.Description.len());
+            let name = OsString::from_wide(&desc.Description[..end])
+                .to_string_lossy()
+                .trim()
+                .to_string();
+            if !name.is_empty() {
+                result.push((name, desc.DedicatedVideoMemory as u64));
             }
         }
     }
-    gpus
+    result
+}
+
+#[cfg(windows)]
+fn read_gpus_via_gdi() -> Vec<(String, u64)> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Graphics::Gdi::{
+        EnumDisplayDevicesW, DISPLAY_DEVICEW, DISPLAY_DEVICE_MIRRORING_DRIVER,
+    };
+
+    let mut result = Vec::new();
+    let mut idx = 0u32;
+    loop {
+        let mut dev = DISPLAY_DEVICEW {
+            cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
+        let ok = unsafe { EnumDisplayDevicesW(PCWSTR::null(), idx, &mut dev, 0) };
+        if !ok.as_bool() {
+            break;
+        }
+        idx += 1;
+        if (dev.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER) != 0 {
+            continue;
+        }
+        let end = dev
+            .DeviceString
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(dev.DeviceString.len());
+        let name = OsString::from_wide(&dev.DeviceString[..end])
+            .to_string_lossy()
+            .trim()
+            .to_string();
+        if !name.is_empty() {
+            result.push((name, 0));
+        }
+    }
+    result
+}
+
+#[cfg(windows)]
+fn read_gpu_names() -> Vec<String> {
+    let mut found = read_gpus_via_dxgi();
+    if found.is_empty() {
+        found = read_gpus_via_gdi();
+    }
+    normalize_gpu_list(found)
+}
+
+#[cfg(windows)]
+pub fn read_cpu_static_info() -> (String, u32, u32) {
+    use crate::core::toolbox::reg;
+    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+
+    const CPU0: &str = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+    let cpu_name = reg::read_string(HKEY_LOCAL_MACHINE, CPU0, "ProcessorNameString")
+        .unwrap_or_else(|| "未知处理器".to_string())
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let logical_processors = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(1);
+    let physical_cores = count_physical_cores(logical_processors);
+    (cpu_name, physical_cores, logical_processors)
+}
+
+#[cfg(not(windows))]
+pub fn read_cpu_static_info() -> (String, u32, u32) {
+    let logical = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(1);
+    ("CPU".to_string(), logical, logical)
 }
 
 #[cfg(windows)]
@@ -147,17 +283,8 @@ pub fn get_system_summary() -> AppResult<SystemSummary> {
     let hostname = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "—".to_string());
     let username = std::env::var("USERNAME").unwrap_or_else(|_| "—".to_string());
 
-    let cpu_name = reg::read_string(HKEY_LOCAL_MACHINE, CPU0, "ProcessorNameString")
-        .unwrap_or_else(|| "未知处理器".to_string())
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let (cpu_name, physical_cores, logical_processors) = read_cpu_static_info();
     let cpu_base_mhz = reg::read_dword(HKEY_LOCAL_MACHINE, CPU0, "~MHz").unwrap_or(0);
-
-    let logical_processors = std::thread::available_parallelism()
-        .map(|n| n.get() as u32)
-        .unwrap_or(1);
-    let physical_cores = count_physical_cores(logical_processors);
 
     let system_manufacturer =
         reg::read_string(HKEY_LOCAL_MACHINE, BIOS_KEY, "SystemManufacturer")
@@ -237,6 +364,8 @@ pub fn open_windows_settings(uri: &str) -> AppResult<()> {
         "ms-settings:about",
         "ms-settings:network",
         "ms-settings:network-proxy",
+        "ms-settings:startupapps",
+        "ms-settings:storagesense",
     ];
     if !ALLOWED.contains(&uri) {
         return Err(AppError::InvalidArgument(format!(
@@ -301,5 +430,24 @@ mod tests {
         assert_eq!(format_build_string("26100", Some(2605)), "26100.2605");
         assert_eq!(format_build_string("19045", None), "19045");
         assert_eq!(format_build_string("", Some(1)), "—");
+    }
+
+    #[test]
+    fn test_normalize_gpu_list_filters_virtual_and_ranks_vram() {
+        let igpu_with_virtual = normalize_gpu_list(vec![
+            ("OrayIddDriver Device".to_string(), 0),
+            ("Intel(R) UHD Graphics 630".to_string(), 128 * 1024 * 1024),
+            ("Microsoft Basic Render Driver".to_string(), 0),
+        ]);
+        assert_eq!(igpu_with_virtual, vec!["Intel(R) UHD Graphics 630"]);
+
+        let hybrid = normalize_gpu_list(vec![
+            ("Intel(R) UHD Graphics 630".to_string(), 128 * 1024 * 1024),
+            ("NVIDIA GeForce RTX 4060".to_string(), 8 * 1024 * 1024 * 1024),
+        ]);
+        assert_eq!(
+            hybrid,
+            vec!["NVIDIA GeForce RTX 4060", "Intel(R) UHD Graphics 630"]
+        );
     }
 }

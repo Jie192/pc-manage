@@ -1,14 +1,44 @@
-import { useEffect } from 'react';
-import { ChevronRight, HardDrive, RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
-import { ProgressBar, SectionCard } from '@/components/ui/Primitives';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Tag } from 'antd';
+import {
+  AlertOutlined,
+  CheckCircleOutlined,
+  ClearOutlined,
+  ExclamationCircleOutlined,
+  GlobalOutlined,
+  HddOutlined,
+  RightOutlined,
+  RiseOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
+import { PageLayout } from '@/components/Layout/PageLayout';
 import { HoverTooltip } from '@/components/ui/InfoTooltip';
 import { GLOSSARY } from '@/constants/glossary';
 import { useAppStore } from '@/stores/useAppStore';
 import { useDiskStore } from '@/modules/disk/useDiskStore';
 import { useMemoryStore } from '@/modules/memory/useMemoryStore';
-import { formatIpcError, ipcInvoke } from '@/services/ipc';
-import { formatBytes } from '@/utils/format';
+import { useStorageStore } from '@/modules/storage/useStorageStore';
+import { useToolboxStore } from '@/modules/toolbox/useToolboxStore';
+import { useNetworkTelemetryStore } from '@/modules/dashboard/useNetworkTelemetryStore';
+import { VitalsCockpit } from '@/modules/dashboard/VitalsCockpit';
+import { TopResourcesPanel } from '@/modules/dashboard/TopResourcesPanel';
+import { StorageDrivesPanel } from '@/modules/dashboard/StorageDrivesPanel';
+import { QuickOpsAndActivityRow } from '@/modules/dashboard/QuickOpsAndActivityRow';
+import { formatIpcError, ipcInvoke, isTauriRuntime } from '@/services/ipc';
+import { formatBytes, formatDuration } from '@/utils/format';
 import type { TrimResult } from '@/types';
+
+const RISING_THRESHOLD_BYTES = 50 * 1024 * 1024;
+const CLEANABLE_HINT_THRESHOLD = 100 * 1024 * 1024;
+
+interface HealthInsight {
+  id: string;
+  severity: 'danger' | 'caution' | 'safe';
+  icon: React.ReactNode;
+  text: string;
+  actionLabel: string;
+  onAction: () => void;
+}
 
 export function DashboardPage() {
   const drives = useDiskStore((s) => s.drives);
@@ -17,24 +47,39 @@ export function DashboardPage() {
   const startScan = useDiskStore((s) => s.startScan);
 
   const snapshot = useMemoryStore((s) => s.snapshot);
+  const backToMonitor = useMemoryStore((s) => s.backToMonitor);
+
+  const netSnapshot = useNetworkTelemetryStore((s) => s.snapshot);
+
+  const sysSummary = useToolboxStore((s) => s.sysSummary);
+  const network = useToolboxStore((s) => s.network);
+  const loadSysSummary = useToolboxStore((s) => s.loadSysSummary);
+  const loadNetwork = useToolboxStore((s) => s.loadNetwork);
+  const openToolboxTool = useToolboxStore((s) => s.openTool);
+
+  const openStorageSubView = useStorageStore((s) => s.openSubView);
+
   const cleanableBytes = useAppStore((s) => s.cleanableBytes);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
   const pushToast = useAppStore((s) => s.pushToast);
   const refreshAuditLogs = useAppStore((s) => s.refreshAuditLogs);
 
+  const [trimmingAll, setTrimmingAll] = useState(false);
+
   useEffect(() => {
     if (drives.length === 0) fetchDrives();
-  }, [drives.length, fetchDrives]);
+    if (isTauriRuntime()) {
+      if (!sysSummary) loadSysSummary(true);
+      if (!network) loadNetwork(true);
+    }
+  }, [drives.length, fetchDrives, sysSummary, loadSysSummary, network, loadNetwork]);
 
   const sys = snapshot?.system;
-  const topApp = snapshot?.apps.find((a) => !a.isProtected) ?? snapshot?.apps[0];
-  const risingApps = (snapshot?.apps ?? []).filter(
-    (a) => !a.isProtected && a.trendDelta5m >= 50 * 1024 * 1024
-  );
+  const cpu = snapshot?.cpu;
 
-  const tightestDrive = [...drives].sort((a, b) => b.usagePercent - a.usagePercent)[0];
-
-  const handleQuickTrim = async () => {
+  const handleQuickTrimAll = async () => {
+    if (trimmingAll) return;
+    setTrimmingAll(true);
     try {
       const res = await ipcInvoke<TrimResult>('trim_all_memory');
       pushToast(
@@ -44,264 +89,290 @@ export function DashboardPage() {
       refreshAuditLogs();
     } catch (err) {
       pushToast(formatIpcError(err), 'danger');
+    } finally {
+      setTrimmingAll(false);
     }
   };
 
-  const handleInspectDrive = (mountPoint: string) => {
-    setSelectedDrive(mountPoint);
-    setActiveModule('disk');
-    startScan(mountPoint).catch((err) => pushToast(formatIpcError(err), 'danger'));
+  const handleOpenSmartClean = () => {
+    openStorageSubView('smart-clean');
+    setActiveModule('storage');
   };
 
-  return (
-    <div className="space-y-5">
-      {/* Header matching reference screenshot */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="pc-page-title">系统健康总览</h1>
-          <p className="text-[13px] pc-text-sec mt-0.5 tabular">
-            {sys ? `${formatBytes(sys.totalPhysical, 2)} 物理内存` : '正在采集系统状态'} ·{' '}
-            {drives.length} 个已挂载磁盘分区
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveModule('cleaner')}
-            className="px-4 py-2 rounded-lg text-[13px] pc-btn-primary flex items-center gap-1.5"
-          >
-            <Sparkles className="w-4 h-4" />
-            智能清理向导{cleanableBytes > 0 ? ` (${formatBytes(cleanableBytes)})` : ''}
-          </button>
-          <HoverTooltip content={GLOSSARY.trimMemory} placement="bottom">
-            <button
-              type="button"
-              onClick={handleQuickTrim}
-              className="px-3.5 py-2 rounded-lg text-[13px] pc-btn-ghost"
-            >
-              一键整理内存
-            </button>
-          </HoverTooltip>
-        </div>
-      </div>
+  const insights = useMemo<HealthInsight[]>(() => {
+    const items: HealthInsight[] = [];
 
-      {/* Top 3 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Memory KPI */}
-        <div className="rounded-2xl pc-card p-5 space-y-3">
-          <div className="flex items-center justify-between text-[13px] pc-text-sec">
-            <span>实时内存占用</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                (sys?.usagePercent ?? 0) >= 85
-                  ? 'pc-badge-danger'
-                  : (sys?.usagePercent ?? 0) >= 70
-                    ? 'pc-badge-caution'
-                    : 'pc-badge-safe'
-              }`}
-            >
-              {(sys?.usagePercent ?? 0) >= 85
-                ? '偏紧'
-                : (sys?.usagePercent ?? 0) >= 70
-                  ? '偏高'
-                  : '充裕'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="pc-kpi-value font-mono">
-              {sys ? `${sys.usagePercent.toFixed(1)}%` : '—'}
-            </span>
-            <span className="text-[13px] pc-text-sec tabular">
-              {sys ? `${formatBytes(sys.usedPhysical)} / ${formatBytes(sys.totalPhysical, 0)}` : ''}
-            </span>
-          </div>
-          <ProgressBar percent={sys?.usagePercent ?? 0} />
-          <div className="text-[13px] pc-text-sec flex justify-between gap-2">
-            <span className="truncate">
-              {topApp
-                ? `头号大户：${topApp.displayName} (${formatBytes(topApp.privateWorkingSet)})`
-                : '采集进程中...'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveModule('memory')}
-              className="pc-link hover:underline shrink-0 font-medium inline-flex items-center"
-            >
-              管理
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+    // 1. Tight disk drive warning
+    const tightest = [...drives].sort((a, b) => b.usagePercent - a.usagePercent)[0];
+    if (tightest && tightest.usagePercent >= 80) {
+      const driveLetter = tightest.mountPoint.replace('\\', '');
+      items.push({
+        id: `drive-${driveLetter}`,
+        severity: tightest.usagePercent >= 85 ? 'danger' : 'caution',
+        icon: <HddOutlined />,
+        text: `${driveLetter} 盘空间紧张 (${tightest.usagePercent.toFixed(1)}%，仅剩 ${formatBytes(tightest.availableBytes, 1)})`,
+        actionLabel: '深度分析',
+        onAction: () => {
+          setSelectedDrive(tightest.mountPoint);
+          openStorageSubView('disk');
+          setActiveModule('storage');
+          startScan(tightest.mountPoint).catch((err) => pushToast(formatIpcError(err), 'danger'));
+        },
+      });
+    }
 
-        {/* Tightest Drive KPI */}
-        <div className="rounded-2xl pc-card p-5 space-y-3">
-          <div className="flex items-center justify-between text-[13px] pc-text-sec">
-            <span>最紧张分区 ({tightestDrive?.mountPoint ?? '—'})</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                (tightestDrive?.usagePercent ?? 0) >= 85
-                  ? 'pc-badge-danger'
-                  : (tightestDrive?.usagePercent ?? 0) >= 70
-                    ? 'pc-badge-caution'
-                    : 'pc-badge-safe'
-              }`}
-            >
-              {(tightestDrive?.usagePercent ?? 0) >= 85
-                ? '紧张'
-                : (tightestDrive?.usagePercent ?? 0) >= 70
-                  ? '注意'
-                  : '健康'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="pc-kpi-value font-mono">
-              {tightestDrive ? `${tightestDrive.usagePercent.toFixed(1)}%` : '—'}
-            </span>
-            <span className="text-[13px] pc-text-sec tabular">
-              {tightestDrive
-                ? `仅剩 ${formatBytes(tightestDrive.availableBytes)} / ${formatBytes(tightestDrive.totalBytes, 0)}`
-                : ''}
-            </span>
-          </div>
-          <ProgressBar percent={tightestDrive?.usagePercent ?? 0} />
-          <div className="text-[13px] pc-text-sec flex justify-between gap-2">
-            <span className="truncate">
-              {tightestDrive ? `${tightestDrive.label} (${tightestDrive.fsType})` : '读取磁盘中'}
-            </span>
-            {tightestDrive && (
-              <button
-                type="button"
-                onClick={() => handleInspectDrive(tightestDrive.mountPoint)}
-                className="pc-link hover:underline shrink-0 font-medium inline-flex items-center"
-              >
-                深度分析
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
+    // 2. High memory pressure
+    if (sys && sys.usagePercent >= 75) {
+      items.push({
+        id: 'mem-pressure',
+        severity: sys.usagePercent >= 85 ? 'danger' : 'caution',
+        icon: <ThunderboltOutlined />,
+        text: `物理内存占用偏高 (${sys.usagePercent.toFixed(1)}%，可用 ${formatBytes(sys.availablePhysical, 1)})`,
+        actionLabel: '一键整理',
+        onAction: handleQuickTrimAll,
+      });
+    }
 
-        {/* Safe Cleanable KPI */}
-        <div className="rounded-2xl pc-card p-5 space-y-3">
-          <div className="flex items-center justify-between text-[13px] pc-text-sec">
-            <span>安全可清理缓存</span>
-            <span className="px-2 py-0.5 rounded-full text-xs font-medium pc-badge-safe">回收站保护</span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="pc-kpi-value font-mono" style={{ color: 'var(--pc-safe)' }}>
-              {cleanableBytes > 0 ? formatBytes(cleanableBytes) : '待检测'}
-            </span>
-          </div>
-          <p className="text-[13px] pc-text-sec leading-relaxed">
-            覆盖系统临时目录、开发包缓存、浏览器静态缓存、回收站，及按需管理员深度清理。
-          </p>
-          <div className="text-[13px] flex justify-end">
-            <button
-              type="button"
-              onClick={() => setActiveModule('cleaner')}
-              className="pc-link hover:underline font-medium inline-flex items-center"
-            >
-              打开清理中心
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
+    // 3. Sustained rising memory apps
+    const rising = (snapshot?.apps ?? []).filter(
+      (a) => !a.isProtected && a.trendDelta5m >= RISING_THRESHOLD_BYTES
+    );
+    if (rising.length > 0) {
+      const topRising = [...rising].sort((a, b) => b.trendDelta5m - a.trendDelta5m)[0];
+      items.push({
+        id: 'mem-rising',
+        severity: 'caution',
+        icon: <RiseOutlined />,
+        text:
+          rising.length === 1
+            ? `${topRising.displayName} 近 5m 上涨 +${formatBytes(topRising.trendDelta5m, 0)}`
+            : `${rising.length} 个软件近 5m 内存上涨（最高 ${topRising.displayName} +${formatBytes(topRising.trendDelta5m, 0)}）`,
+        actionLabel: '查看进程',
+        onAction: () => {
+          backToMonitor();
+          setActiveModule('memory');
+        },
+      });
+    }
 
-      {/* Drives Grid */}
-      <SectionCard
-        title="各磁盘分区状态"
-        subtitle="点击任意分区卡片立即开始空间占比与大户归因分析"
-        action={
-          <button
-            type="button"
-            onClick={fetchDrives}
-            className="px-3 py-1.5 rounded-lg pc-btn-ghost text-[13px] flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            刷新分区
-          </button>
+    // 4. High CPU load
+    if (cpu && cpu.usagePercent >= 80) {
+      items.push({
+        id: 'cpu-busy',
+        severity: 'danger',
+        icon: <AlertOutlined />,
+        text: `CPU 当前持续繁忙 (${cpu.usagePercent.toFixed(1)}%)`,
+        actionLabel: '进程管控',
+        onAction: () => {
+          backToMonitor();
+          setActiveModule('memory');
+        },
+      });
+    }
+
+    // 5. System proxy active notice
+    const proxy = netSnapshot?.proxy ?? network?.proxy;
+    if (proxy?.enabled || proxy?.autoConfigUrl) {
+      items.push({
+        id: 'proxy-active',
+        severity: 'caution',
+        icon: <GlobalOutlined />,
+        text: `系统代理已开启 (${proxy.enabled && proxy.server ? proxy.server : 'PAC'})`,
+        actionLabel: '网络排查',
+        onAction: () => {
+          openToolboxTool('network');
+          setActiveModule('toolbox');
+        },
+      });
+    }
+
+    // 6. Reclaimable safe cache
+    if (cleanableBytes >= CLEANABLE_HINT_THRESHOLD) {
+      items.push({
+        id: 'cleanable-cache',
+        severity: 'safe',
+        icon: <ClearOutlined />,
+        text: `检测到 ${formatBytes(cleanableBytes)} 安全可清理缓存`,
+        actionLabel: '去清理',
+        onAction: handleOpenSmartClean,
+      });
+    }
+
+    return items;
+  }, [
+    drives,
+    sys,
+    snapshot?.apps,
+    cpu,
+    netSnapshot?.proxy,
+    network?.proxy,
+    cleanableBytes,
+    setSelectedDrive,
+    openStorageSubView,
+    setActiveModule,
+    startScan,
+    pushToast,
+    backToMonitor,
+    openToolboxTool,
+  ]);
+
+  const dangerCount = insights.filter((i) => i.severity === 'danger').length;
+  const cautionCount = insights.filter((i) => i.severity === 'caution').length;
+
+  const healthBadge =
+    dangerCount > 0
+      ? {
+          icon: <ExclamationCircleOutlined />,
+          label: `${dangerCount} 项需关注`,
+          color: 'var(--pc-danger)',
+          bg: 'var(--pc-danger-bg)',
+          border: 'var(--pc-danger-border)',
         }
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {drives.map((d) => (
-            <button
-              key={d.mountPoint}
-              type="button"
-              onClick={() => handleInspectDrive(d.mountPoint)}
-              className="text-left rounded-xl pc-elevated p-4 space-y-2.5 hover:border-[var(--pc-brand-soft-border)] transition"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2 py-0.5 rounded-md pc-badge-brand font-mono text-[13px] font-semibold">
-                    {d.mountPoint.replace('\\', '')}
-                  </span>
-                  <span className="text-[14px] font-medium truncate">
-                    {d.label} ({d.fsType})
-                  </span>
-                </div>
-                <span
-                  className="text-[13px] font-mono font-semibold tabular shrink-0"
-                  style={{
-                    color:
-                      d.usagePercent >= 85
-                        ? 'var(--pc-danger)'
-                        : d.usagePercent >= 70
-                          ? 'var(--pc-caution)'
-                          : 'var(--pc-brand-text)',
-                  }}
-                >
-                  {d.usagePercent.toFixed(1)}%
-                </span>
-              </div>
-              <ProgressBar percent={d.usagePercent} />
-              <div className="flex justify-between text-[13px] pc-text-sec tabular">
-                <span>已用 {formatBytes(d.usedBytes)}</span>
-                <span>可用 {formatBytes(d.availableBytes)}</span>
-              </div>
-            </button>
-          ))}
-          {drives.length === 0 && (
-            <div className="col-span-full py-6 text-center text-xs pc-text-muted flex flex-col items-center gap-2">
-              <HardDrive className="w-6 h-6" />
-              <span>正在枚举本机 Windows 分区...</span>
-            </div>
-          )}
-        </div>
-      </SectionCard>
+      : cautionCount > 0
+        ? {
+            icon: <AlertOutlined />,
+            label: `${cautionCount} 项优化建议`,
+            color: 'var(--pc-caution)',
+            bg: 'var(--pc-caution-bg)',
+            border: 'var(--pc-caution-border)',
+          }
+        : {
+            icon: <CheckCircleOutlined />,
+            label: '运行良好',
+            color: 'var(--pc-safe)',
+            bg: 'var(--pc-safe-bg)',
+            border: 'var(--pc-safe-border)',
+          };
 
-      {/* Live Optimization Insights */}
-      {risingApps.length > 0 && (
-        <SectionCard title="实时内存上涨提醒" subtitle="检测到近 5 分钟内私有工作集增长超过 50 MB 的软件">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            {risingApps.slice(0, 4).map((app) => (
-              <div
-                key={app.groupKey}
-                className="flex items-center justify-between gap-3 p-3 rounded-xl pc-elevated"
+  const subtitleParts = useMemo(() => {
+    const parts: string[] = [];
+    if (sysSummary?.hostname) parts.push(sysSummary.hostname);
+    if (sysSummary?.osName) {
+      parts.push(
+        `${sysSummary.osName}${sysSummary.displayVersion ? ` ${sysSummary.displayVersion}` : ''}`
+      );
+    }
+    if (sysSummary && sysSummary.uptimeSeconds > 0) {
+      parts.push(`已运行 ${formatDuration(sysSummary.uptimeSeconds)}`);
+    }
+    if (cpu) {
+      parts.push(`${cpu.physicalCores}核${cpu.logicalProcessors}线程`);
+    }
+    if (sys) {
+      parts.push(`${formatBytes(sys.totalPhysical, 0)} 内存`);
+    }
+    if (parts.length === 0) {
+      parts.push('正在采集实时系统状态…');
+    }
+    return parts;
+  }, [sysSummary, cpu, sys]);
+
+  return (
+    <PageLayout
+      bodyClassName="pc-dashboard-scope space-y-3.5"
+      header={
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="pc-page-title m-0">系统总览</h1>
+              <Tag
+                variant="outlined"
+                icon={healthBadge.icon}
+                className="m-0 rounded-full text-xs font-medium px-2.5 py-0.5 leading-[18px]"
+                style={{
+                  color: healthBadge.color,
+                  backgroundColor: healthBadge.bg,
+                  borderColor: healthBadge.border,
+                }}
               >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="font-medium text-sm flex items-center gap-2">
-                    <span className="truncate">{app.displayName}</span>
-                    <span className="px-1.5 py-0.5 rounded pc-badge-caution inline-flex items-center gap-1 tabular shrink-0">
-                      <TrendingUp className="w-3 h-3" />+{formatBytes(app.trendDelta5m, 0)}
-                    </span>
-                  </div>
-                  <div className="pc-text-sec tabular">
-                    当前 {app.processCount} 个进程共占 {formatBytes(app.privateWorkingSet)}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('memory')}
-                  className="px-2.5 py-1.5 rounded-lg pc-btn-ghost shrink-0"
-                >
-                  去管控
-                </button>
-              </div>
-            ))}
+                {healthBadge.label}
+              </Tag>
+            </div>
+            <p className="text-[12.5px] pc-text-sec mt-0.5 mb-0 truncate tabular">
+              {subtitleParts.join(' · ')}
+            </p>
           </div>
-        </SectionCard>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <HoverTooltip content={GLOSSARY.trimMemory} placement="bottom">
+              <Button
+                loading={trimmingAll}
+                icon={<ThunderboltOutlined />}
+                onClick={handleQuickTrimAll}
+              >
+                {trimmingAll ? '整理中…' : '一键整理内存'}
+              </Button>
+            </HoverTooltip>
+
+            <Button type="primary" icon={<ClearOutlined />} onClick={handleOpenSmartClean}>
+              智能清理{cleanableBytes > 0 ? ` · ${formatBytes(cleanableBytes, 0)}` : ''}
+            </Button>
+          </div>
+        </header>
+      }
+    >
+      {/* Conditional Smart Health Insights Bar (zero space wasted when everything is calm) */}
+      {insights.length > 0 && (
+        <section aria-label="实时诊断与优化建议" className="pc-insight-strip">
+          {insights.map((item) => {
+            const palette =
+              item.severity === 'danger'
+                ? {
+                    color: 'var(--pc-danger)',
+                    bg: 'var(--pc-danger-bg)',
+                    border: 'var(--pc-danger-border)',
+                  }
+                : item.severity === 'caution'
+                  ? {
+                      color: 'var(--pc-caution)',
+                      bg: 'var(--pc-caution-bg)',
+                      border: 'var(--pc-caution-border)',
+                    }
+                  : {
+                      color: 'var(--pc-safe)',
+                      bg: 'var(--pc-safe-bg)',
+                      border: 'var(--pc-safe-border)',
+                    };
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onAction}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition hover:brightness-95 dark:hover:brightness-110 max-w-full"
+                style={{
+                  background: palette.bg,
+                  borderColor: palette.border,
+                  color: 'var(--pc-text)',
+                }}
+              >
+                <span style={{ color: palette.color }} className="shrink-0">
+                  {item.icon}
+                </span>
+                <span className="truncate tabular">{item.text}</span>
+                <span
+                  className="inline-flex items-center gap-0.5 font-semibold shrink-0"
+                  style={{ color: palette.color }}
+                >
+                  <span>{item.actionLabel}</span>
+                  <RightOutlined className="text-[10px]" />
+                </span>
+              </button>
+            );
+          })}
+        </section>
       )}
-    </div>
+
+      {/* Row 1: 4-Column Subgrid Live Vitals Cockpit (CPU · Memory · Network · Storage) */}
+      <VitalsCockpit />
+
+      {/* Row 2: Operational Split (Top Resource Consumers 7fr + Storage Partitions 5fr) */}
+      <section aria-label="资源排行与磁盘分区" className="pc-bento-main">
+        <TopResourcesPanel />
+        <StorageDrivesPanel />
+      </section>
+
+      {/* Row 3: Network Quick Ops + Recent Audit Activity & Hardware Summary */}
+      <QuickOpsAndActivityRow />
+    </PageLayout>
   );
 }

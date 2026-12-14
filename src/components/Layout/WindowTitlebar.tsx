@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Copy, Minus, PanelLeft, Square, X } from 'lucide-react';
+import {
+  BorderOutlined,
+  CloseOutlined,
+  MenuUnfoldOutlined,
+  MinusOutlined,
+  SwitcherOutlined,
+} from '@ant-design/icons';
 import { isTauriRuntime } from '@/services/ipc';
 import { HoverTooltip } from '@/components/ui/InfoTooltip';
 
@@ -76,9 +82,9 @@ export function WindowTitlebar({
               type="button"
               aria-label="显示侧边栏"
               onClick={onToggleSidebar}
-              className="hidden md:inline-flex w-8 h-7 rounded-md items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors"
+              className="hidden md:inline-flex w-8 h-7 rounded-md items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors text-[15px]"
             >
-              <PanelLeft className="w-4 h-4" />
+              <MenuUnfoldOutlined />
             </button>
           </HoverTooltip>
         )}
@@ -93,25 +99,25 @@ export function WindowTitlebar({
           type="button"
           aria-label="最小化"
           onClick={handleMinimize}
-          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors"
+          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors text-xs"
         >
-          <Minus className="w-3.5 h-3.5" />
+          <MinusOutlined />
         </button>
         <button
           type="button"
           aria-label={maximized ? '向下还原' : '最大化'}
           onClick={handleToggleMaximize}
-          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors"
+          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[var(--pc-bg-hover)] hover:text-[var(--pc-text)] transition-colors text-xs"
         >
-          {maximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
+          {maximized ? <SwitcherOutlined /> : <BorderOutlined />}
         </button>
         <button
           type="button"
           aria-label="关闭窗口"
           onClick={handleClose}
-          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[#E81123] hover:text-white transition-colors"
+          className="w-11 h-9 inline-flex items-center justify-center pc-text-sec hover:bg-[#E81123] hover:text-white transition-colors text-xs"
         >
-          <X className="w-3.5 h-3.5" />
+          <CloseOutlined />
         </button>
       </div>
     </div>

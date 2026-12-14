@@ -14,16 +14,26 @@ const CANVAS_PALETTE = {
     muted: '#8E8E98',
     phys: '#818CF8',
     commit: '#2DD4BF',
+    cpu: '#FBBF24',
   },
   light: {
     border: 'rgba(60, 60, 67, 0.10)',
     muted: '#666E7A',
     phys: '#4F46E5',
     commit: '#0D9488',
+    cpu: '#D97706',
   },
 } as const;
 
-export function MemoryLineChart({ history }: { history: SystemMemorySnapshot[] }) {
+export function MemoryLineChart({
+  history,
+  cpuHistory = [],
+  mode = 'memory',
+}: {
+  history: SystemMemorySnapshot[];
+  cpuHistory?: number[];
+  mode?: 'memory' | 'cpu';
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const resolvedTheme = useAppStore((s) => s.resolvedTheme);
   const [resizeTick, setResizeTick] = useState(0);
@@ -80,15 +90,8 @@ export function MemoryLineChart({ history }: { history: SystemMemorySnapshot[] }
       ctx.fillText(`${v}%`, 0, y + 4);
     }
 
-    if (history.length < 2) return;
-
-    const physPoints = history.map((s) => Math.max(0, Math.min(100, s.usagePercent)));
-    const commitPoints = history.map((s) => {
-      if (s.commitLimit <= 0) return 0;
-      return Math.max(0, Math.min(100, (s.commitTotal / s.commitLimit) * 100));
-    });
-
     const plotLine = (series: number[], color: string, fill: boolean) => {
+      if (series.length < 2) return;
       ctx.beginPath();
       series.forEach((v, i) => {
         const x = padL + (i / (series.length - 1)) * pw;
@@ -114,9 +117,23 @@ export function MemoryLineChart({ history }: { history: SystemMemorySnapshot[] }
       }
     };
 
+    if (mode === 'cpu') {
+      const cpuPoints = cpuHistory.map((v) => Math.max(0, Math.min(100, v)));
+      plotLine(cpuPoints, pal.cpu, true);
+      return;
+    }
+
+    if (history.length < 2) return;
+
+    const physPoints = history.map((s) => Math.max(0, Math.min(100, s.usagePercent)));
+    const commitPoints = history.map((s) => {
+      if (s.commitLimit <= 0) return 0;
+      return Math.max(0, Math.min(100, (s.commitTotal / s.commitLimit) * 100));
+    });
+
     plotLine(commitPoints, pal.commit, false);
     plotLine(physPoints, pal.phys, true);
-  }, [history, resolvedTheme, resizeTick]);
+  }, [history, cpuHistory, mode, resolvedTheme, resizeTick]);
 
   return (
     <div className="w-full h-36 relative">

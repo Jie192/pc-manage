@@ -123,7 +123,9 @@ impl RuleEvaluator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::memory::{AppMemoryGroup, ProcessMemoryItem, SystemMemorySnapshot};
+    use crate::core::memory::{
+        AppMemoryGroup, ProcessMemoryItem, SystemCpuSnapshot, SystemMemorySnapshot,
+    };
 
     fn dummy_snapshot(pct: f32, chrome_mb: u64) -> MemorySnapshotPayload {
         let bytes = chrome_mb * 1024 * 1024;
@@ -139,6 +141,13 @@ mod tests {
                 kernel_nonpaged: 0,
                 usage_percent: pct,
             },
+            cpu: SystemCpuSnapshot {
+                timestamp_ms: 0,
+                usage_percent: 12.0,
+                cpu_name: "Test CPU".into(),
+                physical_cores: 8,
+                logical_processors: 16,
+            },
             apps: vec![AppMemoryGroup {
                 group_key: "chrome.exe".into(),
                 display_name: "Google Chrome".into(),
@@ -148,6 +157,7 @@ mod tests {
                 private_working_set: bytes,
                 working_set: bytes,
                 commit_bytes: bytes,
+                cpu_percent: 4.0,
                 trend_delta_5m: 0,
                 priority: "正常".into(),
                 is_eco_mode: false,
@@ -160,9 +170,12 @@ mod tests {
                     private_working_set: bytes,
                     working_set: bytes,
                     commit_bytes: bytes,
+                    cpu_percent: 4.0,
                     priority: "正常".into(),
                     is_eco_mode: false,
                     is_protected: false,
+                    creation_time: 1,
+                    cpu_time_100ns: 0,
                 }],
             }],
             self_memory_bytes: 0,
