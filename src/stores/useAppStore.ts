@@ -243,7 +243,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   runtime: {
     isElevated: false,
-    appVersion: '0.1.0',
+    appVersion: '0.1.1',
     selfPid: 0,
     windowMaterial: 'none',
   },

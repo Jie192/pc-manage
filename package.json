@@ -1,7 +1,7 @@
 {
   "name": "pc-manage",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lightweight, 100% offline Windows PC Manager — Disk Treemap Analyzer, Smart Cleaner, Real-Time CPU/Memory/Network Monitor & Toolbox",
   "license": "MIT",
   "author": "Jie192",
