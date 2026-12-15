@@ -180,7 +180,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
       pushToast(
         editingRule
           ? `规则「${rule.name}」已更新`
-          : `规则「${rule.name}」已保存并生效（冷却保护 ${Math.round(safeCooldown / 60)} 分钟）`,
+          : `规则「${rule.name}」已保存`,
         'safe'
       );
       await loadRules();
@@ -219,13 +219,12 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
       {!embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="pc-page-title">内存告警与自动化管控规则</h1>
+            <h1 className="pc-page-title">内存自动化规则</h1>
             <p className="text-[13px] pc-text-sec mt-0.5 flex items-center flex-wrap gap-x-1">
-              <span>复用 1Hz 后台采样流 · 强制持续超标判定</span>
+              <span>持续超标触发</span>
               <TermHelp content={GLOSSARY.ruleSustain} label="持续超标时长" placement="bottom" />
-              <span>与 ≥ 5 分钟冷却保护</span>
+              <span>，冷却间隔 ≥ 5 分钟</span>
               <TermHelp content={GLOSSARY.ruleCooldown} label="冷却保护时间" placement="bottom" />
-              <span>，杜绝频繁修剪卡顿</span>
             </p>
           </div>
           <Button
@@ -293,7 +292,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
               {targetType === 'process' ? (
                 <Form.Item
                   name="targetProcess"
-                  label="目标进程名（可从运行中应用选择）"
+                  label="目标进程"
                   rules={[{ required: true, message: '请选择或输入目标进程名（如 chrome.exe）' }]}
                   className="mb-3"
                 >
@@ -304,7 +303,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
                         .toLowerCase()
                         .includes(inputVal.trim().toLowerCase())
                     }
-                    placeholder="选择运行中软件，或手输如 chrome.exe / Code.exe"
+                    placeholder="选择或输入进程名，如 Code.exe"
                     className="font-mono w-full"
                     allowClear
                   />
@@ -321,7 +320,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
                 </Form.Item>
               )}
 
-              <Form.Item name="sustainSeconds" label="持续超标时长 (秒, ≥5)" className="mb-3">
+              <Form.Item name="sustainSeconds" label="持续时长 (秒)" className="mb-3">
                 <InputNumber min={5} suffix="秒" className="w-full font-mono" />
               </Form.Item>
 
@@ -335,7 +334,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
                 />
               </Form.Item>
 
-              <Form.Item name="cooldownMinutes" label="冷却保护时间 (分钟, 强制 ≥5)" className="mb-3">
+              <Form.Item name="cooldownMinutes" label="冷却间隔 (分钟)" className="mb-3">
                 <InputNumber min={5} suffix="分钟" className="w-full font-mono" />
               </Form.Item>
             </div>
@@ -357,7 +356,7 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
         <div className="rounded-2xl pc-card p-8">
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="暂未配置自动化内存规则，点击右上角「新建管控规则」添加"
+            description="暂无自动化规则"
           />
         </div>
       ) : (
@@ -445,13 +444,13 @@ export function MemoryRulesPage({ embedded = false }: { embedded?: boolean }) {
 
       {/* Subtle footer bridge to global Audit Log */}
       <div className="rounded-xl pc-elevated px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs pc-text-sec">
-        <span>规则触发、清理释放与网络运维记录已统一归档至「设置与安全 → 审计日志」。</span>
+        <span>触发记录可在「设置 → 审计日志」中查看。</span>
         <button
           type="button"
           onClick={() => openSettingsTab('audit')}
           className="pc-link hover:underline font-medium inline-flex items-center gap-1 shrink-0"
         >
-          <span>打开全局审计日志</span>
+          <span>查看日志</span>
           <RightOutlined className="text-[10px]" />
         </button>
       </div>

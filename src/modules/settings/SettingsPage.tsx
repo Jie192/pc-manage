@@ -147,20 +147,20 @@ export function SettingsPage() {
   const themeCards: { mode: ThemeMode; title: string; desc: string; icon: IconComponent }[] = [
     {
       mode: 'system',
-      title: `跟随系统 (当前: ${resolvedTheme === 'dark' ? '深色' : '浅色'})`,
-      desc: '自动响应 Windows 深浅色切换，原生窗口标题栏同步变化',
+      title: `跟随系统（当前：${resolvedTheme === 'dark' ? '深色' : '浅色'}）`,
+      desc: '随 Windows 外观自动切换',
       icon: DesktopOutlined,
     },
     {
       mode: 'dark',
-      title: '深色模式 (Dark)',
-      desc: '微冷石墨 4 层海拔底色 + 星云靛紫柔光选中态，久看不累眼',
+      title: '深色模式',
+      desc: '深灰界面，适合暗光环境',
       icon: MoonOutlined,
     },
     {
       mode: 'light',
-      title: '浅色模式 (Light)',
-      desc: 'Windows 11 云母浅灰底色 + 纯白卡片 + 沉稳星云靛强调色',
+      title: '浅色模式',
+      desc: '明亮界面，适合日间使用',
       icon: SunOutlined,
     },
   ];
@@ -172,7 +172,7 @@ export function SettingsPage() {
           <div className="min-w-0">
             <h1 className="pc-page-title m-0">设置与安全</h1>
             <p className="text-[13px] pc-text-sec mt-0.5 mb-0 truncate">
-              开机自启与托盘守护 · 外观主题 · 保护白名单 · 全局审计日志
+              偏好设置、白名单与操作记录
             </p>
           </div>
 
@@ -236,10 +236,7 @@ export function SettingsPage() {
       {settingsTab === 'general' && (
         <>
           {/* Startup & Background Guardian Controls (Prominent & Transparent) */}
-          <SectionCard
-            title="开机自启与后台守护"
-            subtitle="所有系统启动项与托盘驻留行为均公开可控，随时一键开启或关闭"
-          >
+          <SectionCard title="启动与后台">
             <div className="divide-y pc-divider text-[13px]">
               {/* Row 1: Startup Autostart (100% Zero-AV-Risk Read-Only Status + Native OS Controls) */}
               <div className="pb-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -264,7 +261,7 @@ export function SettingsPage() {
                             }
                       }
                     >
-                      {autostartEnabled ? '已配置启动快捷方式' : '未配置（纯手动托管）'}
+                      {autostartEnabled ? '已开启' : '未开启'}
                     </Tag>
                     <Button
                       type="text"
@@ -275,7 +272,7 @@ export function SettingsPage() {
                     />
                   </div>
                   <p className="text-xs pc-text-sec m-0 leading-relaxed">
-                    为彻底零风控，本软件绝不私自修改注册表或写入启动项。如需开机自启，点击「定位主程序」创建快捷方式放入「启动文件夹」即可（在快捷方式目标末尾加 <code>--minimized</code> 可开机静默进托盘，删除即关闭）。
+                    将主程序快捷方式放入「启动文件夹」即可开机自启，目标末尾加 <code>--minimized</code> 可启动后最小化到托盘。
                   </p>
                 </div>
                 <Space wrap size={6} className="shrink-0">
@@ -300,9 +297,9 @@ export function SettingsPage() {
               {/* Row 2: Close Button Behavior */}
               <div className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0 flex-1">
-                  <div className="font-medium text-[14px]">点击右上角关闭按钮 (×) 时</div>
+                  <div className="font-medium text-[14px]">关闭窗口时</div>
                   <p className="text-xs pc-text-sec m-0">
-                    最小化到系统托盘可保持自动化内存规则与 5 分钟上涨监测持续运行（并自动回收自身工作集）
+                    最小化到托盘可保持后台监控与自动规则运行
                   </p>
                 </div>
                 <SegmentedTabs<'tray' | 'exit'>
@@ -328,9 +325,9 @@ export function SettingsPage() {
               {/* Row 3: Telemetry Sample Interval */}
               <div className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0 flex-1">
-                  <div className="font-medium text-[14px]">后台遥测采样间隔</div>
+                  <div className="font-medium text-[14px]">监控刷新间隔</div>
                   <p className="text-xs pc-text-sec m-0">
-                    控制 CPU、内存与网络实时速率的刷新频率（立即生效，无需重启）
+                    控制 CPU、内存与网络数据的刷新频率
                   </p>
                 </div>
                 <SegmentedTabs<'1000' | '2000' | '5000'>
@@ -371,10 +368,7 @@ export function SettingsPage() {
           </SectionCard>
 
           {/* Three-State Appearance Picker */}
-          <SectionCard
-            title="主题与外观模式"
-            subtitle="偏好会自动保存到本地，支持随时恢复「跟随系统」"
-          >
+          <SectionCard title="外观">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-[13px]">
               {themeCards.map((card) => {
                 const Icon = card.icon;
@@ -412,12 +406,12 @@ export function SettingsPage() {
                 />
                 <span className="font-medium text-[13px]">
                   当前运行权限：
-                  {runtime.isElevated ? '管理员模式 (UAC 已授权)' : '标准用户模式 (最小权限)'}
+                  {runtime.isElevated ? '管理员权限' : '标准用户权限'}
                 </span>
               </div>
               <p className="pc-text-sec m-0 leading-relaxed">
                 PC Manage v{runtime.appVersion} · PID {runtime.selfPid || '—'} ·
-                遵循最小权限原则，仅在执行进阶系统清理（休眠文件 / DISM / 更新缓存）时需通过右上角「以管理员重启」按需提权，提权后将自动恢复到您当前所在页面。
+                仅深度系统清理需要管理员权限，提权重启后会自动回到当前页面。
               </p>
             </div>
           </SectionCard>
@@ -426,8 +420,8 @@ export function SettingsPage() {
 
       {settingsTab === 'whitelist' && (
         <SectionCard
-          title="安全保护白名单"
-          subtitle="白名单中的目录/文件永不被清理或查重删除；白名单中的进程不会被自动或一键内存修剪"
+          title="保护白名单"
+          subtitle="白名单中的路径不会被清理或查重删除，进程不会被自动修剪"
         >
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
             <Select<'path' | 'process'>
@@ -488,7 +482,7 @@ export function SettingsPage() {
             {whitelist.length === 0 ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="当前暂无自定义白名单（系统关键路径与关键系统进程已默认硬编码保护）"
+                description="暂无自定义白名单（系统关键路径与进程已默认保护）"
               />
             ) : (
               whitelist.map((item) => (

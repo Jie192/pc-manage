@@ -59,9 +59,7 @@ export function AppShell() {
   };
 
   const themeTooltipText =
-    resolvedTheme === 'dark'
-      ? '一键切换浅色模式（可在设置中恢复跟随系统）'
-      : '一键切换深色模式（可在设置中恢复跟随系统）';
+    resolvedTheme === 'dark' ? '切换浅色模式' : '切换深色模式';
 
   const showBgScanBar =
     diskScanning && !(activeModuleId === 'storage' && storageTab === 'disk');

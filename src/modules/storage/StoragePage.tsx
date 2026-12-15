@@ -44,7 +44,7 @@ export function StoragePage() {
               </span>
               {activeTab === 'disk' && (
                 <>
-                  <span>· 自动跳过联接点与云端占位</span>
+                  <span>· 跳过联接点与云端占位</span>
                   <TermHelp
                     content={GLOSSARY.reparseAndCloud}
                     label="目录联接点与云端占位"
@@ -54,13 +54,13 @@ export function StoragePage() {
               )}
               {activeTab === 'clean' && (
                 <>
-                  <span>· 默认移入回收站并受白名单保护</span>
+                  <span>· 默认移入回收站</span>
                   <TermHelp content={GLOSSARY.whitelist} label="安全白名单" placement="bottom" />
                 </>
               )}
               {activeTab === 'dedup' && (
                 <>
-                  <span>· BLAKE3 三阶段精确查重</span>
+                  <span>· BLAKE3 内容校验</span>
                   <TermHelp content={GLOSSARY.blake3Dedup} label="BLAKE3 查重" placement="bottom" />
                 </>
               )}

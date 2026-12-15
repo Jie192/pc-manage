@@ -80,7 +80,7 @@ pub async fn trim_all_memory(state: State<'_, AppState>) -> AppResult<TrimResult
 
     let _ = storage.append_audit_log(
         "memory_trim",
-        &format!("一键整理全局工作集（{} 个进程）", res.trimmed_count),
+        &format!("整理全局工作集（{} 个进程）", res.trimmed_count),
         res.freed_bytes as i64,
     );
     Ok(res)

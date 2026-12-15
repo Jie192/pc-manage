@@ -72,7 +72,7 @@ export function TreemapView({
       <div className="h-[380px] rounded-xl pc-elevated flex items-center justify-center">
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="当前目录下暂无可统计的本地空间占用"
+          description="当前目录为空"
         />
       </div>
     );
@@ -304,10 +304,10 @@ export function TreemapView({
 
           <div className="text-[11px] opacity-70 pt-0.5">
             {hoverInfo.node.isOther
-              ? '小体积项目已聚合，可在右侧列表查看全部'
+              ? '其余小项见右侧列表'
               : hoverInfo.node.isDir
-                ? '点击区块下钻进入该目录'
-                : '点击区块在资源管理器中定位文件'}
+                ? '点击进入目录'
+                : '点击定位文件'}
           </div>
         </div>
       )}

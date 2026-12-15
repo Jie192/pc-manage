@@ -398,7 +398,7 @@ pub fn flush_dns_cache() -> AppResult<FlushDnsResult> {
         if output.status.success() {
             Ok(FlushDnsResult {
                 success: true,
-                message: "已成功刷新 Windows DNS 解析缓存".to_string(),
+                message: "已刷新 DNS 缓存".to_string(),
             })
         } else {
             Err(AppError::System(format!(

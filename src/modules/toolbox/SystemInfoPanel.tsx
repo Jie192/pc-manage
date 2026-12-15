@@ -167,7 +167,7 @@ export function SystemInfoPanel() {
     <div className="space-y-5">
       <div className="rounded-2xl pc-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="text-[13px] pc-text-sec">
-          原生读取本机 Windows 版本、硬件规格与开机运行时长，点击任意字段可快速复制。
+          点击任意字段可复制
         </div>
         <Space wrap size={8}>
           <Button
@@ -186,7 +186,7 @@ export function SystemInfoPanel() {
             icon={copiedReport ? <CheckOutlined /> : <CopyOutlined />}
             onClick={handleCopyReport}
           >
-            {copiedReport ? '已复制报告' : '一键复制配置报告'}
+            {copiedReport ? '已复制' : '复制配置报告'}
           </Button>
         </Space>
       </div>
@@ -196,7 +196,7 @@ export function SystemInfoPanel() {
           {loadingSys ? (
             <div className="flex flex-col items-center gap-2 text-[13px] pc-text-muted">
               <Spin />
-              <span>正在读取本机系统与硬件摘要...</span>
+              <span>加载中...</span>
             </div>
           ) : (
             <Empty

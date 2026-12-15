@@ -74,14 +74,14 @@ pub fn get_deep_clean_status() -> DeepCleanStatus {
         hibernation_enabled: hiberfil_bytes > 0,
         hiberfil_bytes,
         windows_update_cache_bytes,
-        winsxs_reclaimable_note: "通过官方 DISM /StartComponentCleanup 安全压缩过期更新组件".into(),
+        winsxs_reclaimable_note: "通过 DISM /StartComponentCleanup 清理过期更新组件".into(),
     }
 }
 
 fn require_admin() -> AppResult<()> {
     if !is_elevated() {
         return Err(AppError::PermissionDenied(
-            "深度系统清理需要管理员权限，请先点击「以管理员重启」授权".into(),
+            "需要管理员权限，请先以管理员身份重启".into(),
         ));
     }
     Ok(())
@@ -109,7 +109,7 @@ pub fn set_hibernation(enabled: bool) -> AppResult<DeepCleanActionResult> {
         message: if enabled {
             "已重新开启 Windows 休眠功能".into()
         } else {
-            "已关闭休眠并安全回收 hiberfil.sys".into()
+            "已关闭休眠并删除 hiberfil.sys".into()
         },
     })
 }
@@ -133,6 +133,6 @@ pub fn run_winsxs_cleanup() -> AppResult<DeepCleanActionResult> {
         action: "winsxs_cleanup".into(),
         success: true,
         freed_bytes: 0,
-        message: "DISM 组件存储清理完成（过期更新组件已安全回收）".into(),
+        message: "DISM 组件清理完成".into(),
     })
 }

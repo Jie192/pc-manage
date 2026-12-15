@@ -156,7 +156,7 @@ export function MemoryMonitorPage() {
     try {
       const res = await ipcInvoke<TrimResult>('trim_all_memory');
       pushToast(
-        `全局工作集整理完成：修剪 ${res.trimmedCount} 个进程，释放 ${formatBytes(res.freedBytes)}（已跳过 ${res.skippedProtected} 个系统保护/白名单进程）`,
+        `整理完成：修剪 ${res.trimmedCount} 个进程，释放 ${formatBytes(res.freedBytes)}`,
         'safe'
       );
       refreshAuditLogs();
@@ -211,7 +211,7 @@ export function MemoryMonitorPage() {
           enabled: next,
         });
         pushToast(
-          `${app.displayName} 能效模式已${res.enabled ? '开启' : '关闭'}（已应用到 ${res.updatedCount}/${res.totalCount} 个进程）`,
+          `${app.displayName} 已${res.enabled ? '开启' : '关闭'}能效模式`,
           res.enabled ? 'safe' : 'brand'
         );
       } catch (err) {
@@ -242,7 +242,7 @@ export function MemoryMonitorPage() {
     (app: AppMemoryGroup) => {
       requestConfirm({
         title: `确认结束 ${app.displayName} 全部进程？`,
-        description: `即将强制结束 ${app.displayName}（${app.exeName}）共 ${app.processCount} 个进程，当前占用 ${formatBytes(app.privateWorkingSet)}。\n未保存的数据可能会丢失，请确认后继续。`,
+        description: `将结束 ${app.displayName}（${app.processCount} 个进程，占用 ${formatBytes(app.privateWorkingSet)}），未保存的数据可能丢失。`,
         confirmLabel: '结束进程树',
         destructive: true,
         onConfirm: async () => {
@@ -532,9 +532,8 @@ export function MemoryMonitorPage() {
           <div className="min-w-0">
             <h1 className="pc-page-title m-0">进程与性能</h1>
             <p className="text-[13px] pc-text-sec mt-0.5 mb-0 flex items-center flex-wrap gap-x-1">
-              <span>CPU 与私有工作集口径对齐任务管理器</span>
+              <span>私有工作集口径与任务管理器一致</span>
               <TermHelp content={GLOSSARY.privateWorkingSet} label="私有工作集" placement="bottom" />
-              <span>· 点击表头排序，点击行展开子进程</span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -575,7 +574,7 @@ export function MemoryMonitorPage() {
                 icon={<ClearOutlined />}
                 onClick={handleTrimAll}
               >
-                {trimmingAll ? '整理中...' : '一键整理全部工作集'}
+                {trimmingAll ? '整理中...' : '整理全部内存'}
               </Button>
             </HoverTooltip>
           </div>
@@ -589,7 +588,7 @@ export function MemoryMonitorPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-semibold text-[15px]">
-                {chartMode === 'cpu' ? 'CPU 实时负载趋势 (1 Hz)' : '物理内存与已提交趋势 (1 Hz)'}
+                {chartMode === 'cpu' ? 'CPU 负载' : '内存占用'}
               </span>
               <SegmentedTabs<'memory' | 'cpu'>
                 size="small"
@@ -609,7 +608,7 @@ export function MemoryMonitorPage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--pc-chart-2)' }} />
-                  已提交 Commit
+                  已提交
                   <TermHelp content={GLOSSARY.commitMemory} label="已提交内存" />
                 </span>
               </div>

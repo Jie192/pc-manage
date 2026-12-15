@@ -317,7 +317,7 @@ export function TopResourcesPanel() {
                       </span>
                     ) : (
                       <>
-                        <HoverTooltip content={GLOSSARY.trimMemory}>
+                        <HoverTooltip content="修剪工作集内存">
                           <Button
                             size="small"
                             loading={busyTrimKey === app.groupKey}
@@ -328,7 +328,7 @@ export function TopResourcesPanel() {
                             修剪
                           </Button>
                         </HoverTooltip>
-                        <HoverTooltip content={GLOSSARY.ecoMode}>
+                        <HoverTooltip content={app.isEcoMode ? '关闭能效模式' : '开启能效模式'}>
                           <Button
                             size="small"
                             loading={busyEcoKey === app.groupKey}
@@ -363,9 +363,9 @@ export function TopResourcesPanel() {
               <CheckCircleOutlined />
             </span>
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[13px] font-medium">近 5 分钟无异常内存上涨</div>
+              <div className="text-[13px] font-medium">近 5 分钟无明显内存上涨</div>
               <p className="text-xs pc-text-sec m-0 leading-relaxed">
-                所有应用私有工作集增幅均低于 50 MB。你可切回{' '}
+                所有应用内存增幅均低于 50 MB。可切回{' '}
                 <button
                   type="button"
                   onClick={() => setTab('memory')}
@@ -373,13 +373,13 @@ export function TopResourcesPanel() {
                 >
                   内存排行
                 </button>{' '}
-                直接管理常驻大户，或配置{' '}
+                或配置{' '}
                 <button
                   type="button"
                   onClick={handleOpenRules}
                   className="pc-link hover:underline font-medium"
                 >
-                  自动管控规则
+                  自动规则
                 </button>
                 。
               </p>
@@ -387,7 +387,7 @@ export function TopResourcesPanel() {
           </div>
         ) : (
           <div className="py-8 text-center text-xs pc-text-muted">
-            正在采集实时进程与资源数据…
+            加载中…
           </div>
         )}
       </div>

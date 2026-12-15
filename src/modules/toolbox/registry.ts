@@ -35,7 +35,7 @@ export const TOOLBOX_TOOLS: ToolboxToolDef[] = [
   {
     id: 'network',
     title: '网络与 IP 信息',
-    description: '纯离线查看本机各网卡 IPv4/IPv6、网关、DNS、MAC 与实时网速，只读排查系统代理并刷新 DNS。',
+    description: '查看本机网卡 IP、网关、DNS、实时网速与系统代理',
     category: 'network',
     categoryLabel: '网络',
     icon: GlobalOutlined,
@@ -47,7 +47,7 @@ export const TOOLBOX_TOOLS: ToolboxToolDef[] = [
   {
     id: 'hosts',
     title: 'Hosts 文件快捷入口',
-    description: '一键以管理员或只读方式打开系统 hosts 文件、定位所在目录，修改后可立即刷新 DNS 缓存。',
+    description: '快捷打开系统 hosts 文件、定位目录并刷新 DNS 缓存',
     category: 'network',
     categoryLabel: '网络',
     icon: FileTextOutlined,
@@ -59,7 +59,7 @@ export const TOOLBOX_TOOLS: ToolboxToolDef[] = [
   {
     id: 'env',
     title: '环境变量与 PATH 体检',
-    description: '分离检索用户与系统环境变量，将 PATH 逐行拆分并高亮失效或重复目录，支持一键定位。',
+    description: '查看用户与系统环境变量，检测 PATH 失效或重复目录',
     category: 'system',
     categoryLabel: '系统',
     icon: ControlOutlined,
@@ -71,7 +71,7 @@ export const TOOLBOX_TOOLS: ToolboxToolDef[] = [
   {
     id: 'sysinfo',
     title: '系统与硬件摘要',
-    description: '快速查看 Windows 版本/Build、CPU、显卡、主板、内存与持续运行时长，支持一键复制配置报告。',
+    description: '查看系统版本、硬件规格与运行时长',
     category: 'system',
     categoryLabel: '系统',
     icon: DesktopOutlined,

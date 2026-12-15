@@ -174,7 +174,7 @@ export function NetworkPanel() {
                 borderColor: 'var(--pc-info-border)',
               }}
             >
-              纯离线监测
+              实时
             </Tag>
           </div>
           <div className="flex items-baseline justify-between gap-2">
@@ -195,8 +195,8 @@ export function NetworkPanel() {
           </div>
           <div className="text-xs pc-text-muted truncate tabular">
             {netTelemetry?.linkSpeedMbps
-              ? `物理链路速率：${netTelemetry.linkSpeedMbps.toLocaleString()} Mbps · 零外部联网`
-              : '纯本地网卡计数器，零外部联网请求'}
+              ? `链路速率：${netTelemetry.linkSpeedMbps.toLocaleString()} Mbps`
+              : '本地网卡实时统计'}
           </div>
         </div>
 
@@ -254,7 +254,7 @@ export function NetworkPanel() {
           </div>
           <div className="flex items-center justify-between gap-2 text-xs pc-text-muted">
             <span className="truncate">
-              {proxy?.autoConfigUrl ? proxy.autoConfigUrl : '只读监测（如需调整请用系统设置）'}
+              {proxy?.autoConfigUrl ? proxy.autoConfigUrl : '如需修改请前往系统设置'}
             </span>
             <Button
               type="link"
@@ -272,8 +272,8 @@ export function NetworkPanel() {
 
       {/* Local Network Adapters */}
       <SectionCard
-        title="本机网卡与 IP 详情"
-        subtitle="点击任意 IP、网关、DNS 或 MAC 地址即可一键复制到剪贴板"
+        title="网络适配器"
+        subtitle="点击任意字段即可复制"
         action={
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="inline-flex items-center gap-2 text-[13px] pc-text-sec cursor-pointer select-none">
@@ -311,7 +311,7 @@ export function NetworkPanel() {
           loadingNetwork ? (
             <div className="py-8 flex flex-col items-center gap-2 text-[13px] pc-text-muted">
               <Spin />
-              <span>正在采集本机网络适配器信息...</span>
+              <span>加载中...</span>
             </div>
           ) : (
             <Empty

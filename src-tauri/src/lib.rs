@@ -166,7 +166,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 fn setup_system_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let show_item = MenuItemBuilder::with_id("tray_show", "打开 PC Manage").build(app)?;
-    let trim_item = MenuItemBuilder::with_id("tray_trim", "一键整理内存").build(app)?;
+    let trim_item = MenuItemBuilder::with_id("tray_trim", "整理内存").build(app)?;
     let quit_item = MenuItemBuilder::with_id("tray_quit", "退出 PC Manage").build(app)?;
 
     let menu = MenuBuilder::new(app)
@@ -207,7 +207,7 @@ fn setup_system_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                         .filter(|a| !a.is_protected)
                         .flat_map(|a| a.processes.iter().map(|p| (p.pid, p.name.clone())))
                         .collect();
-                    if let Ok(res) = trim_pids("托盘一键整理", &targets, &wl) {
+                    if let Ok(res) = trim_pids("托盘整理内存", &targets, &wl) {
                         let mb = res.freed_bytes as f64 / (1024.0 * 1024.0);
                         let msg = format!(
                             "已整理 {} 个进程，释放 {:.1} MB 物理内存",
@@ -215,7 +215,7 @@ fn setup_system_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                         );
                         let _ = state.storage.append_audit_log(
                             "memory_trim",
-                            &format!("托盘一键整理：{}", msg),
+                            &format!("托盘整理内存：{}", msg),
                             res.freed_bytes as i64,
                         );
                         let _ = app_handle

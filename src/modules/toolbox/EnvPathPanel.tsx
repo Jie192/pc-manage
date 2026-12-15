@@ -468,8 +468,8 @@ export function EnvPathPanel() {
           </div>
 
           <SectionCard
-            title="PATH 目录逐行体检"
-            subtitle="按 Windows 实际解析顺序（系统 PATH 优先于用户 PATH）展示，有效目录可直接定位打开"
+            title="PATH 目录列表"
+            subtitle="按系统优先、用户其次的解析顺序展示"
             action={
               <label className="inline-flex items-center gap-2 text-[13px] pc-text-sec cursor-pointer select-none">
                 <span>仅显示异常项</span>
@@ -490,7 +490,7 @@ export function EnvPathPanel() {
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={
-                      onlyIssues ? '恭喜！当前没有失效或重复的 PATH 目录' : '未匹配到 PATH 条目'
+                      onlyIssues ? '未发现失效或重复的 PATH 目录' : '未匹配到 PATH 条目'
                     }
                   />
                 ),
@@ -507,7 +507,7 @@ export function EnvPathPanel() {
                 ? '系统环境变量 (HKLM\\...\\Environment)'
                 : '全部环境变量'
           }
-          subtitle={`共匹配 ${filteredVars.length} 项；保留原始未展开写法并自动检测 %VAR% 展开值`}
+          subtitle={`共 ${filteredVars.length} 项`}
         >
           <Table<EnvVarItem>
             rowKey={(v) => `${v.scope}-${v.name}`}

@@ -70,7 +70,7 @@ function NetworkQuickOpsCard() {
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <GlobalOutlined style={{ color: 'var(--pc-brand-text)' }} />
-          <h2 className="pc-section-title m-0 truncate">网络详情与快捷运维</h2>
+          <h2 className="pc-section-title m-0 truncate">网络与快捷操作</h2>
         </div>
         <Button
           type="link"
@@ -169,7 +169,7 @@ function NetworkQuickOpsCard() {
             )}
           </div>
 
-          <HoverTooltip content="打开 Windows 原生代理设置页管理代理开关">
+          <HoverTooltip content="打开系统代理设置">
             <Button
               size="small"
               icon={<ExportOutlined />}
@@ -183,7 +183,7 @@ function NetworkQuickOpsCard() {
 
       {/* Quick Ops Action Bar */}
       <footer className="pt-2.5 border-t pc-divider flex flex-wrap items-center gap-2">
-        <HoverTooltip content={GLOSSARY.dnsFlush}>
+        <HoverTooltip content="刷新本机 DNS 缓存">
           <Button
             size="small"
             loading={flushingDns}
@@ -232,7 +232,7 @@ function RecentActivityCard() {
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <HistoryOutlined style={{ color: 'var(--pc-safe)' }} />
-          <h2 className="pc-section-title m-0 truncate">最近管控与清理记录</h2>
+          <h2 className="pc-section-title m-0 truncate">最近记录</h2>
         </div>
         <Button
           type="link"
@@ -299,8 +299,8 @@ function RecentActivityCard() {
             })}
           </ul>
         ) : (
-          <div className="rounded-xl pc-elevated px-3.5 py-3 text-xs pc-text-sec leading-relaxed">
-            暂无近期操作记录。执行内存修剪、智能清理、刷新 DNS 或触发自动规则后，完整审计轨迹将自动展示在此。
+          <div className="rounded-xl pc-elevated px-3.5 py-3 text-xs pc-text-muted text-center">
+            暂无操作记录
           </div>
         )}
       </div>
@@ -308,7 +308,7 @@ function RecentActivityCard() {
       <footer className="pt-2.5 border-t pc-divider flex items-center justify-between gap-2 text-[11px] pc-text-muted min-w-0">
         <span className="truncate" title={primaryGpu ?? undefined}>
           {primaryGpu ? `显卡：${primaryGpu}` : '本机硬件就绪'}
-          {selfMemoryBytes > 0 ? ` · 本程序仅占 ${formatBytes(selfMemoryBytes, 1)}` : ''}
+          {selfMemoryBytes > 0 ? ` · 本程序占用 ${formatBytes(selfMemoryBytes, 1)}` : ''}
         </span>
         <button
           type="button"

@@ -97,8 +97,8 @@ export function HostsPanel() {
         title="快捷打开与维护"
         subtitle={
           runtime.isElevated
-            ? '当前已具备管理员权限，可直接用记事本打开并保存修改'
-            : '点击「管理员编辑」时仅对记事本单独申请 UAC 提权，无需重启 PC Manage'
+            ? '已具备管理员权限，可直接保存修改'
+            : '管理员编辑仅对记事本提权，无需重启本程序'
         }
         action={
           <Button
@@ -140,7 +140,7 @@ export function HostsPanel() {
             {runtime.isElevated ? '编辑 Hosts（记事本）' : '管理员编辑（记事本）'}
           </Button>
           <Button icon={<FileTextOutlined />} onClick={() => openHosts(false)}>
-            只读快速打开
+            只读打开
           </Button>
           <Button icon={<FolderOpenOutlined />} onClick={handleRevealHosts}>
             在资源管理器中定位

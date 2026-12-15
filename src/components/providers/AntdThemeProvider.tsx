@@ -55,6 +55,11 @@ export function AntdThemeProvider({ children }: { children: ReactNode }) {
             container: 'pc-antd-glass-tooltip',
           },
         }}
+        popover={{
+          classNames: {
+            container: 'pc-antd-glass-popover',
+          },
+        }}
       >
         <AntdApp
           className="h-full"

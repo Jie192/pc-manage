@@ -161,8 +161,8 @@ export const useCleanerStore = create<CleanerStore>((set, get) => ({
         explicitPaths: Object.keys(explicitPaths).length > 0 ? explicitPaths : null,
       });
       useAppStore.getState().pushToast(
-        `${res.cancelled ? '已取消清理' : '清理完成'}！已处理 ${res.cleanedItems} 项，释放 ${formatBytes(res.freedBytes)}${
-          res.skippedLocked > 0 ? `（跳过 ${res.skippedLocked} 个正在占用文件）` : ''
+        `${res.cancelled ? '已取消清理' : '清理完成'}：处理 ${res.cleanedItems} 项，释放 ${formatBytes(res.freedBytes)}${
+          res.skippedLocked > 0 ? `（跳过 ${res.skippedLocked} 个占用文件）` : ''
         }`,
         res.cancelled ? 'caution' : 'safe'
       );
@@ -272,7 +272,7 @@ export const useCleanerStore = create<CleanerStore>((set, get) => ({
       // Safety: NEVER auto-pre-select files for deletion; let the user inspect & choose deliberately
       set({ dedupResult: res, dedupSelectedPaths: [] });
       useAppStore.getState().pushToast(
-        `查重完成：扫描 ${res.scannedFiles.toLocaleString()} 文件，发现 ${res.totalGroups} 组重复（请核对后手动勾选要清理的副本）`,
+        `查重完成：扫描 ${res.scannedFiles.toLocaleString()} 个文件，发现 ${res.totalGroups} 组重复`,
         'brand'
       );
     } catch (err) {

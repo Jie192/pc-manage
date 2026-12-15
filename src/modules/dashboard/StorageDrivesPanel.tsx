@@ -60,7 +60,7 @@ export function StorageDrivesPanel() {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <HoverTooltip content="刷新磁盘分区空间">
+          <HoverTooltip content="刷新">
             <Button
               size="small"
               type="text"
@@ -143,7 +143,7 @@ export function StorageDrivesPanel() {
         ) : (
           <div className="flex-1 py-6 flex flex-col items-center justify-center gap-2 text-xs pc-text-muted">
             <Spin size="small" />
-            <span>正在枚举本机分区…</span>
+            <span>加载中…</span>
           </div>
         )}
       </div>
@@ -152,8 +152,7 @@ export function StorageDrivesPanel() {
       <footer className="rounded-xl pc-elevated p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-medium truncate">安全可清理缓存</span>
-            <span className="text-[11px] pc-text-muted shrink-0">· 回收站保护</span>
+            <span className="font-medium truncate">可清理缓存</span>
           </div>
           <span
             className="font-mono font-semibold tabular shrink-0"

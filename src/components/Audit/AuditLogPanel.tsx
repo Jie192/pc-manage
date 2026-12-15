@@ -96,8 +96,8 @@ export function AuditLogPanel() {
 
   return (
     <SectionCard
-      title="全局操作审计日志"
-      subtitle="透明记录全软件的清理、内存整理、进程终止、自动规则与网络运维历史（最近 100 条）"
+      title="操作日志"
+      subtitle="记录清理、内存整理、进程管理与工具箱操作（最近 100 条）"
       action={
         <Button
           size="small"

@@ -134,12 +134,12 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
       return;
     }
     requestConfirm({
-      title: '确认执行智能安全清理？',
+      title: '确认开始清理？',
       description: `共勾选 ${checkedIds.length} 项，预计释放约 ${formatBytes(selectedBytes)}。\n${
         includesRecycleBin
-          ? '• 将先永久清空此前已存在于回收站的旧文件（不可恢复）。\n• 本次清理的其他缓存/文件会随后移入回收站，仍可随时还原。'
-          : '所有清理项都将默认移入 Windows 回收站（可随时还原），并自动跳过占用、软链接与受保护文件。'
-      }${includesAged ? `\n• 下载目录安装包将仅清理已选中的 ${agedSelectedPaths.length} 个文件。` : ''}`,
+          ? '• 回收站中现有旧文件将被永久清空（不可恢复）。\n• 本次清理的其他项目会移入回收站。'
+          : '清理项目将移入回收站，占用与受保护文件会自动跳过。'
+      }${includesAged ? `\n• 下载目录仅清理已选中的 ${agedSelectedPaths.length} 个安装包。` : ''}`,
       confirmLabel: '开始清理',
       destructive: includesRecycleBin || includesAged,
       onConfirm: () => runSmartClean([...checkedIds]),
@@ -188,8 +188,8 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
       return;
     }
     requestConfirm({
-      title: '确认清理选中的重复文件副本？',
-      description: `即将把 ${dedupSelectedPaths.length} 个重复副本移入 Windows 回收站，每组均已确认至少保留 1 份原件。`,
+      title: '确认清理选中副本？',
+      description: `将把 ${dedupSelectedPaths.length} 个重复副本移入回收站，每组均保留至少 1 份原件。`,
       confirmLabel: '移入回收站',
       destructive: true,
       onConfirm: () => trashSelectedDuplicates(),
@@ -264,7 +264,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                 icon={<ClearOutlined />}
                 onClick={handleRunSmartClean}
               >
-                {cleaning ? '清理中...' : '开始安全清理'}
+                {cleaning ? '清理中...' : '开始清理'}
               </Button>
             </Space>
           </div>
@@ -274,14 +274,14 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
               <SectionCard>
                 <div className="py-10 flex flex-col items-center gap-2.5 text-xs pc-text-sec">
                   <Spin />
-                  <span>正在扫描常见安全缓存与临时目录...</span>
+                  <span>正在扫描可清理项...</span>
                 </div>
               </SectionCard>
             ) : candidates.length === 0 ? (
               <SectionCard>
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="暂无可展示的清理建议，点击右上角「重新检测」开始扫描"
+                  description="暂无可清理项"
                 />
               </SectionCard>
             ) : (
@@ -412,7 +412,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-[15px]">进阶系统回收（官方命令）</span>
+                    <span className="font-semibold text-[15px]">深度系统清理</span>
                     <Tag
                       variant="outlined"
                       className="m-0 rounded-full text-xs"
@@ -430,7 +430,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                             }
                       }
                     >
-                      {runtime.isElevated || deepStatus?.isElevated ? '管理员已授权' : '按需管理员'}
+                      {runtime.isElevated || deepStatus?.isElevated ? '管理员' : '需管理员'}
                     </Tag>
                   </div>
                   <p className="text-xs pc-text-sec mt-0.5 mb-0 tabular truncate">
@@ -451,10 +451,10 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
             <Alert
               type="warning"
               showIcon
-              title="深度系统清理严格调用 Windows 官方命令（DISM / powercfg / wuauserv），当前为标准用户权限，执行前需按需申请管理员权限。"
+              title="以下系统清理需要管理员权限，请先提权重启。"
               action={
                 <Button size="small" onClick={handleRequestAdmin}>
-                  以管理员重启授权 (UAC)
+                  以管理员重启
                 </Button>
               }
             />
@@ -463,7 +463,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
               type="success"
               showIcon
               icon={<SafetyCertificateOutlined />}
-              title="当前已处于管理员权限模式，可安全执行以下官方系统级回收操作。"
+              title="已获取管理员权限，可执行以下系统清理。"
             />
           )}
 
@@ -483,7 +483,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                   </span>
                 </div>
                 <p className="text-[13px] pc-text-sec leading-relaxed m-0">
-                  台式机通常不需要休眠功能。关闭后立即释放 C 盘数 GB 空间，且支持随时一键重新开启，完全可逆。
+                  不使用休眠时关闭可释放 C 盘空间，随时可重新开启。
                 </p>
               </div>
               <Button
@@ -497,8 +497,8 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                       ? '确认关闭 Windows 休眠功能？'
                       : '确认重新开启休眠功能？',
                     deepStatus?.hibernationEnabled
-                      ? '将调用官方 powercfg /h off 删除 C:\\hiberfil.sys 并释放空间（快速启动也会一并关闭，随时可恢复）。'
-                      : '将调用官方 powercfg /h on 恢复 Windows 休眠支持。'
+                      ? '将执行 powercfg /h off 删除 hiberfil.sys（快速启动会一并关闭，随时可恢复）。'
+                      : '将执行 powercfg /h on 恢复休眠功能。'
                   )
                 }
               >
@@ -530,7 +530,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                   </Tag>
                 </div>
                 <p className="text-[13px] pc-text-sec leading-relaxed m-0">
-                  调用 <code>Dism.exe /Online /Cleanup-Image /StartComponentCleanup</code> 安全回收已被新版本替代的旧系统组件，绝不破坏系统完整性。
+                  通过 DISM 清理已被替换的旧系统更新组件。
                 </p>
               </div>
               <Button
@@ -541,11 +541,11 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                   handleDeepAction(
                     'winsxs_cleanup',
                     '确认运行 DISM WinSxS 组件清理？',
-                    '该操作会调用 Windows 官方 DISM 工具清理过期的更新组件，耗时约 1-3 分钟，期间请勿强制关闭软件。'
+                    '将调用 DISM 清理过期更新组件，耗时约 1–3 分钟，期间请勿关闭程序。'
                   )
                 }
               >
-                {deepBusy === 'winsxs_cleanup' ? 'DISM 运行中（请稍候）...' : '运行 DISM 安全清理'}
+                {deepBusy === 'winsxs_cleanup' ? '清理中...' : '开始 DISM 清理'}
               </Button>
             </div>
 
@@ -561,7 +561,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                   </span>
                 </div>
                 <p className="text-[13px] pc-text-sec leading-relaxed m-0">
-                  为避免启停系统更新服务引发安全软件误报，请点击直达 Windows 官方「存储感知 / 临时文件」安全清理更新残留。
+                  可前往 Windows「存储感知」清理系统更新残留。
                 </p>
               </div>
               <Button
@@ -588,8 +588,8 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
       {mode === 'dedup' && (
         <div className="space-y-4">
           <SectionCard
-            title="三阶段极速重复文件查重"
-            subtitle="自动跳过系统目录、Program Files、AppData、开发依赖与硬链接 · 默认不预选删除，每组强制至少保留 1 份"
+            title="重复文件查重"
+            subtitle="自动跳过系统目录与应用数据，每组至少保留 1 份"
           >
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <Input
@@ -597,7 +597,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
                 value={dedupRoot}
                 onChange={(e) => setDedupRoot(e.target.value)}
                 onPressEnter={() => !dedupBusy && runDedupScan()}
-                placeholder="输入个人文件目录，例如 D:\Downloads 或 D:\Photos"
+                placeholder="选择或输入目录，如 D:\Downloads"
                 className="flex-1 min-w-[220px] font-mono"
               />
               <Button
@@ -662,7 +662,7 @@ export function CleanerPage({ mode }: { mode: CleanerViewMode }) {
               {dedupResult.groups.length === 0 ? (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={`太棒了！在该目录下未发现大于 ${dedupMinMb} MB 的重复文件。`}
+                  description={`未发现大于 ${dedupMinMb} MB 的重复文件`}
                 />
               ) : (
                 <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">

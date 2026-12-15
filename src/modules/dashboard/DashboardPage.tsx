@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Tag } from 'antd';
+import { Button, Popover, Tag } from 'antd';
 import {
   AlertOutlined,
   CheckCircleOutlined,
   ClearOutlined,
+  DownOutlined,
   ExclamationCircleOutlined,
   GlobalOutlined,
   HddOutlined,
@@ -65,6 +66,7 @@ export function DashboardPage() {
   const refreshAuditLogs = useAppStore((s) => s.refreshAuditLogs);
 
   const [trimmingAll, setTrimmingAll] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
 
   useEffect(() => {
     if (drives.length === 0) fetchDrives();
@@ -83,7 +85,7 @@ export function DashboardPage() {
     try {
       const res = await ipcInvoke<TrimResult>('trim_all_memory');
       pushToast(
-        `一键整理完成：修剪 ${res.trimmedCount} 个进程，释放 ${formatBytes(res.freedBytes)}`,
+        `已修剪 ${res.trimmedCount} 个进程，释放 ${formatBytes(res.freedBytes)}`,
         'safe'
       );
       refreshAuditLogs();
@@ -128,7 +130,7 @@ export function DashboardPage() {
         severity: sys.usagePercent >= 85 ? 'danger' : 'caution',
         icon: <ThunderboltOutlined />,
         text: `物理内存占用偏高 (${sys.usagePercent.toFixed(1)}%，可用 ${formatBytes(sys.availablePhysical, 1)})`,
-        actionLabel: '一键整理',
+        actionLabel: '整理内存',
         onAction: handleQuickTrimAll,
       });
     }
@@ -219,11 +221,17 @@ export function DashboardPage() {
   const dangerCount = insights.filter((i) => i.severity === 'danger').length;
   const cautionCount = insights.filter((i) => i.severity === 'caution').length;
 
+  useEffect(() => {
+    if (insights.length === 0 && insightsOpen) {
+      setInsightsOpen(false);
+    }
+  }, [insights.length, insightsOpen]);
+
   const healthBadge =
     dangerCount > 0
       ? {
           icon: <ExclamationCircleOutlined />,
-          label: `${dangerCount} 项需关注`,
+          label: `${insights.length} 项需关注`,
           color: 'var(--pc-danger)',
           bg: 'var(--pc-danger-bg)',
           border: 'var(--pc-danger-border)',
@@ -231,18 +239,87 @@ export function DashboardPage() {
       : cautionCount > 0
         ? {
             icon: <AlertOutlined />,
-            label: `${cautionCount} 项优化建议`,
+            label: `${insights.length} 项提醒`,
             color: 'var(--pc-caution)',
             bg: 'var(--pc-caution-bg)',
             border: 'var(--pc-caution-border)',
           }
-        : {
-            icon: <CheckCircleOutlined />,
-            label: '运行良好',
-            color: 'var(--pc-safe)',
-            bg: 'var(--pc-safe-bg)',
-            border: 'var(--pc-safe-border)',
-          };
+        : insights.length > 0
+          ? {
+              icon: <CheckCircleOutlined />,
+              label: `${insights.length} 项建议`,
+              color: 'var(--pc-safe)',
+              bg: 'var(--pc-safe-bg)',
+              border: 'var(--pc-safe-border)',
+            }
+          : {
+              icon: <CheckCircleOutlined />,
+              label: '运行良好',
+              color: 'var(--pc-safe)',
+              bg: 'var(--pc-safe-bg)',
+              border: 'var(--pc-safe-border)',
+            };
+
+  const insightsPopoverContent = (
+    <div className="w-[340px] max-w-[calc(100vw-48px)] space-y-1.5">
+      {insights.length > 0 ? (
+        insights.map((item) => {
+          const palette =
+            item.severity === 'danger'
+              ? {
+                  color: 'var(--pc-danger)',
+                  bg: 'var(--pc-danger-bg)',
+                  border: 'var(--pc-danger-border)',
+                }
+              : item.severity === 'caution'
+                ? {
+                    color: 'var(--pc-caution)',
+                    bg: 'var(--pc-caution-bg)',
+                    border: 'var(--pc-caution-border)',
+                  }
+                : {
+                    color: 'var(--pc-safe)',
+                    bg: 'var(--pc-safe-bg)',
+                    border: 'var(--pc-safe-border)',
+                  };
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setInsightsOpen(false);
+                item.onAction();
+              }}
+              className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-xs text-left transition hover:brightness-95 dark:hover:brightness-110"
+              style={{
+                background: palette.bg,
+                borderColor: palette.border,
+                color: 'var(--pc-text)',
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span style={{ color: palette.color }} className="shrink-0">
+                  {item.icon}
+                </span>
+                <span className="truncate tabular" title={item.text}>
+                  {item.text}
+                </span>
+              </div>
+              <span
+                className="inline-flex items-center gap-0.5 font-semibold shrink-0"
+                style={{ color: palette.color }}
+              >
+                <span>{item.actionLabel}</span>
+                <RightOutlined className="text-[10px]" />
+              </span>
+            </button>
+          );
+        })
+      ) : (
+        <div className="py-2 text-center text-xs pc-text-muted">当前运行良好，暂无提醒</div>
+      )}
+    </div>
+  );
 
   const subtitleParts = useMemo(() => {
     const parts: string[] = [];
@@ -262,7 +339,7 @@ export function DashboardPage() {
       parts.push(`${formatBytes(sys.totalPhysical, 0)} 内存`);
     }
     if (parts.length === 0) {
-      parts.push('正在采集实时系统状态…');
+      parts.push('正在加载系统信息…');
     }
     return parts;
   }, [sysSummary, cpu, sys]);
@@ -273,20 +350,52 @@ export function DashboardPage() {
       header={
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="pc-page-title m-0">系统总览</h1>
-              <Tag
-                variant="outlined"
-                icon={healthBadge.icon}
-                className="m-0 rounded-full text-xs font-medium px-2.5 py-0.5 leading-[18px]"
-                style={{
-                  color: healthBadge.color,
-                  backgroundColor: healthBadge.bg,
-                  borderColor: healthBadge.border,
-                }}
-              >
-                {healthBadge.label}
-              </Tag>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <h1 className="pc-page-title m-0 shrink-0">系统总览</h1>
+              {insights.length > 0 ? (
+                <Popover
+                  open={insightsOpen}
+                  onOpenChange={setInsightsOpen}
+                  trigger="click"
+                  placement="bottomLeft"
+                  arrow={false}
+                  content={insightsPopoverContent}
+                  styles={{ container: { padding: 10 } }}
+                >
+                  <button
+                    type="button"
+                    aria-label="查看当前系统提醒"
+                    aria-expanded={insightsOpen}
+                    className="inline-flex items-center gap-1.5 rounded-full border text-xs font-medium px-2.5 py-0.5 leading-[18px] whitespace-nowrap transition hover:brightness-95 dark:hover:brightness-110 shrink-0"
+                    style={{
+                      color: healthBadge.color,
+                      backgroundColor: healthBadge.bg,
+                      borderColor: healthBadge.border,
+                    }}
+                  >
+                    {healthBadge.icon}
+                    <span className="tabular">{healthBadge.label}</span>
+                    <DownOutlined
+                      className={`text-[9px] transition-transform duration-150 ${
+                        insightsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </Popover>
+              ) : (
+                <Tag
+                  variant="outlined"
+                  icon={healthBadge.icon}
+                  className="m-0 rounded-full text-xs font-medium px-2.5 py-0.5 leading-[18px] whitespace-nowrap shrink-0"
+                  style={{
+                    color: healthBadge.color,
+                    backgroundColor: healthBadge.bg,
+                    borderColor: healthBadge.border,
+                  }}
+                >
+                  {healthBadge.label}
+                </Tag>
+              )}
             </div>
             <p className="text-[12.5px] pc-text-sec mt-0.5 mb-0 truncate tabular">
               {subtitleParts.join(' · ')}
@@ -300,7 +409,7 @@ export function DashboardPage() {
                 icon={<ThunderboltOutlined />}
                 onClick={handleQuickTrimAll}
               >
-                {trimmingAll ? '整理中…' : '一键整理内存'}
+                {trimmingAll ? '整理中…' : '整理内存'}
               </Button>
             </HoverTooltip>
 
@@ -311,57 +420,6 @@ export function DashboardPage() {
         </header>
       }
     >
-      {/* Conditional Smart Health Insights Bar (zero space wasted when everything is calm) */}
-      {insights.length > 0 && (
-        <section aria-label="实时诊断与优化建议" className="pc-insight-strip">
-          {insights.map((item) => {
-            const palette =
-              item.severity === 'danger'
-                ? {
-                    color: 'var(--pc-danger)',
-                    bg: 'var(--pc-danger-bg)',
-                    border: 'var(--pc-danger-border)',
-                  }
-                : item.severity === 'caution'
-                  ? {
-                      color: 'var(--pc-caution)',
-                      bg: 'var(--pc-caution-bg)',
-                      border: 'var(--pc-caution-border)',
-                    }
-                  : {
-                      color: 'var(--pc-safe)',
-                      bg: 'var(--pc-safe-bg)',
-                      border: 'var(--pc-safe-border)',
-                    };
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onAction}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition hover:brightness-95 dark:hover:brightness-110 max-w-full"
-                style={{
-                  background: palette.bg,
-                  borderColor: palette.border,
-                  color: 'var(--pc-text)',
-                }}
-              >
-                <span style={{ color: palette.color }} className="shrink-0">
-                  {item.icon}
-                </span>
-                <span className="truncate tabular">{item.text}</span>
-                <span
-                  className="inline-flex items-center gap-0.5 font-semibold shrink-0"
-                  style={{ color: palette.color }}
-                >
-                  <span>{item.actionLabel}</span>
-                  <RightOutlined className="text-[10px]" />
-                </span>
-              </button>
-            );
-          })}
-        </section>
-      )}
-
       {/* Row 1: 4-Column Subgrid Live Vitals Cockpit (CPU · Memory · Network · Storage) */}
       <VitalsCockpit />
 

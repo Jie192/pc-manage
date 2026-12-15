@@ -188,7 +188,7 @@ pub fn scan_clean_candidates(whitelist: &[WhitelistEntry]) -> Vec<CleanCandidate
             id: "windows-temp".into(),
             name: "Windows 临时文件与安装残留".into(),
             category: "system_temp".into(),
-            description: "仅清理 24 小时前未修改的临时文件，自动跳过正在占用、软链接与云端占位文件。".into(),
+            description: "清理 24 小时前未修改的临时文件，自动跳过占用项。".into(),
             paths: temp_dirs.iter().map(|p| p.to_string_lossy().to_string()).collect(),
             size_bytes: size,
             file_count: count,
@@ -202,9 +202,9 @@ pub fn scan_clean_candidates(whitelist: &[WhitelistEntry]) -> Vec<CleanCandidate
     let (rb_size, rb_count) = query_recycle_bin_stats();
     results.push(CleanCandidate {
         id: "recycle-bin".into(),
-        name: "清空 Windows 回收站（永久删除）".into(),
+        name: "Windows 回收站（永久清空）".into(),
         category: "recycle_bin".into(),
-        description: "永久清空此前已移入回收站的旧文件（清空后不可恢复，默认不勾选；本次清理的其他项目仍会保留在回收站中）。".into(),
+        description: "永久清空回收站内现有文件，清空后不可恢复。".into(),
         paths: vec!["各盘 $Recycle.Bin".into()],
         size_bytes: rb_size,
         file_count: rb_count,
@@ -240,9 +240,9 @@ pub fn scan_clean_candidates(whitelist: &[WhitelistEntry]) -> Vec<CleanCandidate
         }
         results.push(CleanCandidate {
             id: "dev-caches".into(),
-            name: "开发工具包缓存 (npm / pnpm / pip / cargo / gradle)".into(),
+            name: "开发包缓存 (npm / pnpm / pip / cargo / gradle)".into(),
             category: "dev".into(),
-            description: "包管理器本地下载缓存，清空后不影响已安装项目，下次装包时按需重新拉取。".into(),
+            description: "包管理器本地下载缓存，不影响已安装项目。".into(),
             paths: dev_caches.iter().map(|p| p.to_string_lossy().to_string()).collect(),
             size_bytes: size,
             file_count: count,
@@ -294,9 +294,9 @@ pub fn scan_clean_candidates(whitelist: &[WhitelistEntry]) -> Vec<CleanCandidate
                 let count = aged_paths.len() as u64;
                 results.push(CleanCandidate {
                     id: "aged-installers".into(),
-                    name: "超过 30 天未动过的下载安装包与镜像".into(),
+                    name: "30 天前的下载安装包".into(),
                     category: "downloads".into(),
-                    description: "仅筛选下载目录中超过 30 天的 .exe / .msi / .msix / .iso 安装包（不碰 .zip/.7z/.rar 压缩资料），默认不勾选，可展开逐项核对。".into(),
+                    description: "下载目录中超过 30 天的 .exe / .msi / .msix / .iso 文件，可展开核对。".into(),
                     paths: aged_paths,
                     size_bytes: size,
                     file_count: count,

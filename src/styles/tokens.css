@@ -501,6 +501,17 @@ html[data-material="mica"] .pc-ambient-canvas {
   max-width: 248px;
 }
 
+.pc-antd-glass-popover {
+  background: light-dark(rgba(255, 255, 255, 0.84), rgba(26, 30, 42, 0.86)) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  border: 1px solid light-dark(rgba(60, 60, 67, 0.14), rgba(255, 255, 255, 0.16));
+  border-radius: 16px !important;
+  box-shadow:
+    inset 0 1px 1px light-dark(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.22)),
+    0 14px 36px light-dark(rgba(31, 41, 68, 0.16), rgba(0, 0, 0, 0.50)) !important;
+}
+
 .pc-antd-glass-notice {
   background: light-dark(rgba(255, 255, 255, 0.72), rgba(28, 32, 46, 0.72)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
@@ -641,13 +652,6 @@ html[data-material="mica"] .pc-ambient-canvas {
   container: dashboard / inline-size;
 }
 
-.pc-insight-strip {
-  display: flex;
-  flex-wrap: wrap;
-  flex-wrap: balance;
-  gap: 8px;
-}
-
 .pc-vitals-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -738,6 +742,7 @@ html[data-material="mica"] .pc-ambient-canvas {
   .pc-glass--lens,
   .pc-tooltip-box,
   .pc-antd-glass-modal,
+  .pc-antd-glass-popover,
   .pc-antd-glass-notice,
   .pc-antd-glass-tooltip {
     background: var(--pc-bg-card-solid) !important;

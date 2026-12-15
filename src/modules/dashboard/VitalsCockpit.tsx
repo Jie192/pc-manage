@@ -101,7 +101,7 @@ function CpuVitalCard() {
           <h2 className="text-[13px] font-semibold m-0 truncate">CPU</h2>
           <StatusPill label={label} tone={tone} />
         </div>
-        <HoverTooltip content="前往进程与 CPU 管控">
+        <HoverTooltip content="查看进程">
           <button
             type="button"
             onClick={openMonitor}
@@ -186,7 +186,7 @@ function MemoryVitalCard() {
           <h2 className="text-[13px] font-semibold m-0 truncate">内存</h2>
           <StatusPill label={label} tone={tone} />
         </div>
-        <HoverTooltip content="前往实时内存监控">
+        <HoverTooltip content="查看内存">
           <button
             type="button"
             onClick={openMonitor}
@@ -293,7 +293,7 @@ function NetworkVitalCard() {
             tone={!hasSnapshot ? 'info' : connected ? 'safe' : 'caution'}
           />
         </div>
-        <HoverTooltip content="查看本机 IP、网卡与代理详情">
+        <HoverTooltip content="网络详情">
           <button
             type="button"
             onClick={openNetwork}
@@ -348,7 +348,7 @@ function NetworkVitalCard() {
 
       <footer className="pt-2 border-t pc-divider flex items-center justify-between gap-2 text-[11px] pc-text-muted min-w-0">
         {network?.primaryIpv4 ? (
-          <HoverTooltip content="点击复制本机 IPv4">
+          <HoverTooltip content="复制 IPv4">
             <button
               type="button"
               onClick={handleCopyIp}
@@ -413,7 +413,7 @@ function StorageVitalCard() {
           <h2 className="text-[13px] font-semibold m-0 truncate">存储</h2>
           <StatusPill label={label} tone={tone} />
         </div>
-        <HoverTooltip content="前往存储管理与清理中心">
+        <HoverTooltip content="存储管理">
           <button
             type="button"
             onClick={openStorage}

@@ -59,7 +59,7 @@ export function App() {
           useToolboxStore.getState().openTool(restored.toolboxToolId as ToolboxToolId);
         }
         if (currentApp.runtime.isElevated) {
-          currentApp.pushToast('已切换至管理员权限模式，并为您恢复至原页面', 'safe');
+          currentApp.pushToast('已切换至管理员权限', 'safe');
         }
       }
     });

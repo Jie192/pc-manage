@@ -32,9 +32,9 @@ export function MemoryPage() {
             <div className="min-w-0">
               <h1 className="pc-page-title m-0">进程与性能</h1>
               <p className="text-[13px] pc-text-sec mt-0.5 mb-0 flex items-center flex-wrap gap-x-1">
-                <span>自动化内存规则 · 强制持续超标</span>
+                <span>自动内存规则 · 持续超标触发</span>
                 <TermHelp content={GLOSSARY.ruleSustain} label="持续超标时长" placement="bottom" />
-                <span>与 ≥ 5 分钟冷却保护</span>
+                <span>，冷却间隔 ≥ 5 分钟</span>
                 <TermHelp content={GLOSSARY.ruleCooldown} label="冷却保护时间" placement="bottom" />
               </p>
             </div>

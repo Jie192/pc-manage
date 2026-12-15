@@ -133,14 +133,14 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
     const isNonLocalDrive = matchedDrive ? matchedDrive.driveKind !== '本地磁盘' : item.path.startsWith('\\\\');
     const isVeryLarge = item.sizeBytes >= 4 * 1024 * 1024 * 1024;
     const extraWarning = isNonLocalDrive
-      ? '\n\n⚠️ 注意：该项位于非本地磁盘（移动盘/网络盘等），Windows 回收站可能不支持，操作可能失败或直接永久删除，请谨慎确认！'
+      ? '\n\n注意：该项位于非本地磁盘，可能无法移入回收站而直接永久删除。'
       : isVeryLarge
-        ? '\n\n⚠️ 注意：该项体积超过 4 GB，若超出当前分区回收站容量上限，Windows 可能无法移入回收站或直接永久删除，请谨慎确认！'
+        ? '\n\n注意：该项超过 4 GB，若超出回收站容量上限可能会直接永久删除。'
         : '';
 
     requestConfirm({
-      title: '确认移入 Windows 回收站？',
-      description: `即将把以下项目移入回收站（常规本地文件可从回收站还原）：\n${item.path}\n占用空间：${formatBytes(item.sizeBytes)}${extraWarning}`,
+      title: '确认移入回收站？',
+      description: `${item.path}\n占用空间：${formatBytes(item.sizeBytes)}${extraWarning}`,
       confirmLabel: '移入回收站',
       destructive: true,
       onConfirm: async () => {
@@ -251,11 +251,10 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!embedded ? (
           <div>
-            <h1 className="pc-page-title">磁盘空间分析与文件管理</h1>
+            <h1 className="pc-page-title">磁盘空间分析</h1>
             <p className="text-[13px] pc-text-sec mt-0.5 flex items-center flex-wrap gap-x-1">
-              <span>自动跳过 Windows 目录联接点与 OneDrive 云端占位文件</span>
+              <span>自动跳过目录联接点与云端占位文件</span>
               <TermHelp content={GLOSSARY.reparseAndCloud} label="目录联接点与云端占位" placement="bottom" />
-              <span>，直观标识主要空间大户</span>
             </p>
           </div>
         ) : (
@@ -322,7 +321,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
           value={customPath}
           onChange={(e) => setCustomPath(e.target.value)}
           onPressEnter={() => !scanning && handleStartScan(customPath.trim() || selectedDrive)}
-          placeholder={`留空默认扫描选中分区 (${selectedDrive || 'C:\\'})，或输入任意目录路径如 C:\\Users\\YourName`}
+          placeholder={`留空扫描 ${selectedDrive || 'C:\\'}，或输入自定义目录`}
           className="flex-1 min-w-[220px] font-mono"
         />
         <Button
@@ -371,10 +370,10 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
               description={
                 <div className="space-y-1.5 mt-2">
                   <div className="text-sm font-medium text-[var(--pc-text)]">
-                    选择一个磁盘分区或目录开始空间分析
+                    选择分区或目录开始分析
                   </div>
                   <p className="text-xs pc-text-sec max-w-md mx-auto">
-                    扫描完成后将自动归因「主要占空间的是什么」（如 node_modules、微信文件、WinSxS、休眠文件、大型镜像等），并支持 Treemap 逐层下钻与安全回收站清理。
+                    统计大文件与常见占用目录，支持树图下钻与回收站清理。
                   </p>
                 </div>
               }
@@ -397,7 +396,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
           }}
         >
           <span className="pc-text-sec">
-            已从当前列表移除刚删除的项目（避免耗时全盘重扫）；如需更新全盘统计与 Treemap 占比，可按需刷新。
+            已从列表移除刚删除的项目，如需更新整体占比请重新分析。
           </span>
           <Button
             size="small"
@@ -468,8 +467,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
           {summary.insights.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="pc-section-title m-0">主要空间大户归因</h2>
-                <span className="text-xs pc-text-muted">点击打开目录或前往清理向导</span>
+                <h2 className="pc-section-title m-0">主要占用归因</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {summary.insights.map((ins) => (
@@ -572,7 +570,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
                   })}
                 />
                 {breadcrumbs.length > 0 && (
-                  <HoverTooltip content="将当前浏览目录直接带入「重复文件查重」">
+                  <HoverTooltip content="查重当前目录">
                     <Button
                       size="small"
                       icon={<CopyOutlined />}
@@ -605,7 +603,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7 space-y-2">
                   <div className="text-xs pc-text-sec flex flex-wrap items-center justify-between gap-2">
-                    <span>Squarified 矩形树图（面积按真实空间切分，点击目录逐层下钻）</span>
+                    <span>空间树图（点击目录进入下层）</span>
                     <span className="tabular pc-text-muted">共 {children.length} 项</span>
                   </div>
                   <TreemapView
@@ -625,7 +623,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
                 {/* Virtualized Directory List */}
                 <div className="lg:col-span-5 space-y-2">
                   <div className="text-xs pc-text-sec flex justify-between">
-                    <span>当前层级明细（悬停与左侧树图联动）</span>
+                    <span>目录明细</span>
                     <span>快捷操作</span>
                   </div>
                   <div
@@ -686,7 +684,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
                             </button>
 
                             <div className="flex items-center gap-1 shrink-0">
-                              <HoverTooltip content="在 Windows 资源管理器中定位打开">
+                              <HoverTooltip content="在资源管理器中显示">
                                 <Button
                                   size="small"
                                   icon={<FolderOpenOutlined />}
@@ -694,7 +692,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
                                   onClick={() => handleReveal(item.path)}
                                 />
                               </HoverTooltip>
-                              <HoverTooltip content={GLOSSARY.whitelist}>
+                              <HoverTooltip content="加入白名单">
                                 <Button
                                   size="small"
                                   icon={<SafetyOutlined />}
@@ -704,9 +702,7 @@ export function DiskExplorerPage({ embedded = false }: { embedded?: boolean }) {
                               </HoverTooltip>
                               <HoverTooltip
                                 content={
-                                  item.isProtected
-                                    ? '系统关键路径受保护，禁止删除'
-                                    : '安全移入 Windows 回收站'
+                                  item.isProtected ? '系统保护路径，不可删除' : '移入回收站'
                                 }
                               >
                                 <Button
